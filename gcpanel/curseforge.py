@@ -5,9 +5,10 @@ Användaren skapar projektet och en API-token på CurseForge (texten i PlanPop s
 projekt-id och token. Planen:
   - skriver `.github/workflows/release.yml` (en tagg = toc:ns ## Version → BigWigs packager laddar upp) och
     `.pkgmeta` (vad som inte följer med zippen: AI-filerna, docs, README …),
-  - committar bara de två filerna och pushar,
-  - lägger token som hemligheten CF_API_KEY i repot (`gh secret set`, token via stdin – syns aldrig i planen,
-    i kommandoraden, i loggen eller i en fil),
+  - först token som hemligheten CF_API_KEY i repot (`gh secret set`, token via stdin – syns aldrig i planen,
+    i kommandoraden, i loggen eller i en fil) och en kontroll med `gh secret list` att den finns; misslyckas det
+    har inget annat ändrats,
+  - committar sedan bara de två filerna och pushar,
   - sist registret: release = true, taggen = toc-versionen (som KeystoneDisplay).
 Efter det fungerar Släpp-knappen som för de andra addonsen.
 """
@@ -122,6 +123,14 @@ def step_secret(repo, token):
             raise OSError(str(e)) from e
         if r.returncode != 0:
             raise OSError((r.stderr or r.stdout or "gh secret set").strip().replace(token, "***"))
+        # finns den verkligen? (gh secret list visar bara namnen, aldrig värdena)
+        try:
+            r = subprocess.run(proc.resolve(["gh", "secret", "list", "--repo", repo]), capture_output=True,
+                               env=gitinfo.ENV, timeout=60, **proc.kwargs())
+        except (subprocess.SubprocessError, RuntimeError) as e:
+            raise OSError(str(e)) from e
+        if r.returncode != 0 or not any(ln.split()[:1] == ["CF_API_KEY"] for ln in r.stdout.splitlines()):
+            raise OSError(tr("GitHub does not list the secret CF_API_KEY afterwards – nothing else was changed."))
     return run
 
 
@@ -177,11 +186,12 @@ def plan(addon, project_id, token):
         tr("After this, Release makes a tag from the toc version ({version} now) and GitHub uploads it to CurseForge.", version=version),  # noqa: E501
         tr("Only the two new files are committed – other changes stay as they are."),
     ]
+    # token först: misslyckas den har inget annat ändrats och guiden kan köras igen
+    p.first.append((tr("Store the token as the secret CF_API_KEY in {repo}", repo=addon.repo), step_secret(addon.repo, token)))
     p.commands += [
         (tr("Add the two files"), g("add", "--", WORKFLOW, PKGMETA)),
         ("Commit: Release to CurseForge on tags", g("commit", "-m", "Release to CurseForge on tags", "--", WORKFLOW, PKGMETA)),
         (tr("Push {branch}", branch=addon.branch), g("push", "origin", addon.branch)),
-        (tr("Store the token as the secret CF_API_KEY in {repo}", repo=addon.repo), step_secret(addon.repo, token)),
         (tr("addons.json: {name} can be released (tag = toc version)", name=addon.name),
          step_registry(addon.name, changes, reg_text)),
     ]

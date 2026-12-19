@@ -10,7 +10,7 @@ import re
 import subprocess
 from dataclasses import dataclass, field
 
-from . import changelog, gitinfo, proc, toc
+from . import changelog, gitinfo, keyguard, proc, toc
 from .i18n import t as tr
 
 
@@ -125,6 +125,12 @@ def release_plan(addon, part, entries, date=None):
 
 
 # ------------------------------------------------------------------ push
+def _no_keys(p, addon, files):
+    """STOPP om en fil som skulle committas ser ut som eller innehåller en nyckel (keyguard.py)."""
+    for name, what in keyguard.scan(addon.workdir, files):
+        p.blockers.append(tr("{file} looks like a key or password ({what}) – it is not committed. Keys never belong in an addon: players download its files, and on GitHub it cannot be taken back. Move it out of the addon's folder, or add it to .gitignore.", file=name, what=what))  # noqa: E501
+
+
 def save_plan(addon, commit_message):
     """Addon utan GitHub: "Spara version" = en commit på datorn, ingen push."""
     p = Plan(tr("Save a version of {name}", name=addon.name))
@@ -134,6 +140,7 @@ def save_plan(addon, commit_message):
         p.blockers.append(tr("Nothing to save – no changed files."))
     if not commit_message:
         p.blockers.append(tr("Write what changed."))
+    _no_keys(p, addon, files)
     if p.blockers:
         return p
     p.commit_files = files
@@ -156,6 +163,7 @@ def push_plan(addon, commit_message=None):
     # Chatten committar aldrig själv: ändrade och nya filer (utom .gitignore) följer med här, listade i planen.
     files = tracked + untracked
     if files and commit_message:
+        _no_keys(p, addon, files)
         p.commit_files = files
         p.commands.append((tr("Add the changed and new files to a commit"), _git(addon, "add", "--", *files)))
         p.commands.append((f"Commit: {commit_message}", _git(addon, "commit", "-m", commit_message)))

@@ -29,7 +29,11 @@ def _fake_gh(tmp_path, monkeypatch):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     gh = bin_dir / "gh"
-    gh.write_text(f'#!/bin/sh\necho "$@" > "{tmp_path}/gh-args"\ncat > "{tmp_path}/gh-stdin"\n')
+    gh.write_text(f'''#!/bin/sh
+if [ "$2" = "list" ]; then [ -f "{tmp_path}/gh-stdin" ] && printf 'CF_API_KEY\\t2026-12-19\\n'; exit 0; fi
+echo "$@" > "{tmp_path}/gh-args"
+cat > "{tmp_path}/gh-stdin"
+''')
     gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setitem(gitinfo.ENV, "PATH", f"{bin_dir}{os.pathsep}{gitinfo.ENV.get('PATH', '')}")
 
@@ -84,3 +88,24 @@ def test_secret_error_hides_token(workspace, tmp_path, monkeypatch):
         raise AssertionError("borde ha misslyckats")
     except OSError as e:
         assert TOKEN not in str(e) and "***" in str(e)
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="låtsas-gh är ett sh-skript")
+def test_secret_fails_first_nothing_changed(workspace, tmp_path, monkeypatch):
+    """Token sparas först: går det inte ändras inget annat, och guiden kan köras igen."""
+    bin_dir = tmp_path / "bin3"
+    bin_dir.mkdir()
+    gh = bin_dir / "gh"
+    gh.write_text('#!/bin/sh\ncat > /dev/null\necho "HTTP 403: Resource not accessible" >&2\nexit 1\n')
+    gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setitem(gitinfo.ENV, "PATH", f"{bin_dir}{os.pathsep}{gitinfo.ENV.get('PATH', '')}")
+    a, remote = _addon("Fails", tmp_path)
+    before = open(registry.REGISTRY).read()
+    p = curseforge.plan(a, "1234567", TOKEN)
+    try:
+        release.execute(p, a)
+        raise AssertionError("borde ha misslyckats")
+    except release.StepError as e:
+        assert TOKEN not in str(e)
+    assert not os.path.exists(a.path(curseforge.WORKFLOW)) and open(registry.REGISTRY).read() == before
+    assert curseforge.plan(a, "1234567", TOKEN).ok                          # kan köras igen

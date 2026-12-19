@@ -28,6 +28,13 @@
 - Errors on the lines as you type: bundled luacheck plus calls to API functions that no longer exist in the game.
 - The Files tab shows what the toc and XML load, what is missing and what is never loaded. Search and replace across all files, or open in your favourite editor.
 
+**The WoW API, built in**
+- GoblinAddon keeps its own copy of World of Warcraft's API on your computer, built from two public sources: [Ketho/BlizzardInterfaceResources](https://github.com/Ketho/BlizzardInterfaceResources) (every function, frame type, widget method and event in the game) and [Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source) (Blizzard's own UI code and API documentation: arguments, return values, event payloads, old names that still work for a while).
+- It is downloaded on first use and refreshed after each patch (nothing is bundled, so it is never out of date with the game).
+- The editor uses it for completion (`C_Item.`, `frame:`, events in `RegisterEvent("…")`, frame types in `CreateFrame("…")`), hover documentation and parameter help.
+- It marks calls that would fail in the game: functions and frame types that don't exist, old names, and plain functions that moved into a `C_` namespace.
+- On patch day it is compared with the previous patch to find exactly what was removed – and which of your addons use it.
+
 **Patch day**
 - Notices a new game build and checks every addon against the new API: removed functions, old names, and plain functions that are now namespaced.
 - An AI report on what changed and how it affects your addons, and the toc Interface number bumped in one click.
@@ -35,6 +42,7 @@
 **Release**
 - Push and Release show exactly what will happen before anything runs: version bump, changelog entry (with an AI draft), commit, tag and push.
 - A tag starts the addon's own release workflow and uploads to CurseForge. A built-in guide sets that up once: paste the CurseForge project ID and API token, and GoblinAddon adds the workflow and stores the token as a secret in your GitHub repo.
+- Keys stay out: Push and Save version stop if a file would commit something that looks like a key or password (GitHub, OpenAI, Anthropic or Google tokens, private keys, lines like `api_key = "…"`, `.env` files …) – the key itself is never shown.
 - New addon: folder, toc, Lua, short AI rules (`AGENTS.md`) with the details in `docs/notes.md`, git and a private GitHub repo in one step. Import your existing addons from GitHub.
 - Back to an older version from *Commits*: the files become as they were, nothing is rewritten – you save it like any change.
 - Remove an addon from the list (right-click) – and, if you choose, its folder and history. Also shown before anything is done; your GitHub repo is never touched.
@@ -102,6 +110,7 @@ You can connect GitHub later from *Settings*. The choice applies to new addons. 
 - Your addons, chats, settings and logins stay on your own computer.
 - When you chat, your messages and the addon's files go **directly from your computer to the AI you chose**, through its own tool and under your own account and that provider's terms. That's the only AI traffic there is, and only when you use it.
 - Push and Release go to **your own** GitHub repositories with your own `gh` login.
+- The CurseForge API token goes straight from the guide to your GitHub repository as an encrypted [Actions secret](https://docs.github.com/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions) (`CF_API_KEY`). GoblinAddon never writes it to a file or a log, and GitHub never shows it again – not even to you. Only workflows in that repository can use it.
 - The only other things GoblinAddon downloads are public files: the WoW API lists from GitHub ([Ketho/BlizzardInterfaceResources](https://github.com/Ketho/BlizzardInterfaceResources), [Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source)) and the check for a new version of GoblinAddon on GitHub's releases page.
 
 ### From source

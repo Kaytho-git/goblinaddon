@@ -598,5 +598,9 @@
  "Only the two new files are committed – other changes stay as they are.": "Bara de två nya filerna committas – andra ändringar ligger kvar som de är.",
  "Add the two files": "Lägg till de två filerna",
  "Store the token as the secret CF_API_KEY in {repo}": "Spara token som hemligheten CF_API_KEY i {repo}",
- "addons.json: {name} can be released (tag = toc version)": "addons.json: {name} kan släppas (tagg = versionen i toc)"
+ "addons.json: {name} can be released (tag = toc version)": "addons.json: {name} kan släppas (tagg = versionen i toc)",
+ "file name": "filnamnet",
+ "{what}, line {n}": "{what}, rad {n}",
+ "{file} looks like a key or password ({what}) – it is not committed. Keys never belong in an addon: players download its files, and on GitHub it cannot be taken back. Move it out of the addon's folder, or add it to .gitignore.": "{file} ser ut som en nyckel eller ett lösenord ({what}) – den committas inte. Nycklar hör aldrig hemma i en addon: spelarna laddar ner filerna, och på GitHub går det inte att ta tillbaka. Flytta den ut ur addonens mapp, eller lägg den i .gitignore.",
+ "GitHub does not list the secret CF_API_KEY afterwards – nothing else was changed.": "GitHub visar inte hemligheten CF_API_KEY efteråt – inget annat har ändrats."
 }
