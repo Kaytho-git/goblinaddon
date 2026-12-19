@@ -1197,6 +1197,10 @@ class Backend(QObject):
             else:
                 st = self._status.get(name, {})
                 info["suggest"] = bool(st.get("sinceTag"))
+        else:   # no changelog file: the text goes into the release commit (release_plan), same AI draft
+            info["suggest"] = bool(self._status.get(name, {}).get("sinceTag"))
+        if os.environ.get("GOBLINADDON_SHOT"):   # test shot: runs nothing (no AI draft)
+            info["suggest"] = False
         return json.dumps(info, ensure_ascii=False)
 
     @Slot(str)
@@ -1207,15 +1211,20 @@ class Backend(QObject):
             try:
                 tag = gitinfo.last_tag(a)
                 commits = gitinfo.commit_bodies_since(a, tag)
-                cl = a.changelogs[0]
-                example = changelog.latest_entry_example(cl["style"], toc.read(a.path(cl["file"])))
+                example = ""
+                if a.changelogs:
+                    cl = a.changelogs[0]
+                    example = changelog.latest_entry_example(cl["style"], toc.read(a.path(cl["file"])))
+                style = (f"Same tone and language as the previous entry below. "
+                         if example else "Same language as the commits. ")
                 prompt = (
                     f"Write the changelog entries for the next version of the WoW addon {a.name}, from the commits "
                     f"since {tag or 'the start'}. Write for players: what is noticeable in the game, no internal "
-                    "details, no Co-Authored-By. Same tone and language as the previous entry below. Merge what "
+                    f"details, no Co-Authored-By. {style}Merge what "
                     "belongs together; at most 6 entries.\n\nAnswer ONLY with the lines, one per entry, in the form\n"
                     "fixed: <text>\nadded: <text>\nchanged: <text>\n\n"
-                    f"Previous entry (style sample):\n{example}\n\nThe commits:\n{commits[:12000]}"
+                    + (f"Previous entry (style sample):\n{example}\n\n" if example else "")
+                    + f"The commits:\n{commits[:12000]}"
                 )
                 text = changelog.format_draft(changelog.parse_draft(claude_run.ask_once(prompt, a.workdir)))
                 self.suggestDone.emit(name, text, "")

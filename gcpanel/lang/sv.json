@@ -101,7 +101,6 @@
  "Bump:": "Höj:",
  "now %1": "nu %1",
  "Changelog (%1) – one line per entry, e.g. \"fixed: …\" (added / changed / fixed). In the repo's language.": "Changelog (%1) – en rad per post, t.ex. \"fixed: …\" (added / changed / fixed). På repots språk.",
- "No changelog file in the repo – the workflow writes the CurseForge text from the commits.": "Ingen changelog-fil i repot – workflowen skriver CurseForge-texten ur commitarna.",
  "Name": "Namn",
  "e.g. MyAddon – the folder, the toc file and SavedVariables": "t.ex. MyAddon – mappen, toc-filen och SavedVariables",
  "Title": "Titel",
@@ -674,5 +673,8 @@
  "{base} is not in AddOns – choose an installed addon to build on.": "{base} finns inte i AddOns – välj en installerad addon att bygga på.",
  "An add-on needs its own name, not the name of the addon it builds on.": "Ett tillägg behöver ett eget namn, inte namnet på addonen det bygger på.",
  "Builds on {base} ({kind} in the toc). The AI reads a copy of {base}'s code and never changes it.": "Bygger på {base} ({kind} i toc:n). AI:n läser en kopia av koden i {base} och ändrar den aldrig.",
- "Check {name} against the new {base}.": "Kolla {name} mot den nya {base}."
+ "Check {name} against the new {base}.": "Kolla {name} mot den nya {base}.",
+ "What changed – one line per entry, e.g. \"fixed: …\" (added / changed / fixed). There is no changelog file, so it goes into the release commit, and the workflow puts it on CurseForge with the other commits since the last version. Empty = only the commits.": "Vad som ändrats – en rad per post, t.ex. \"fixed: …\" (added / changed / fixed). Det finns ingen changelog-fil, så texten hamnar i släpp-commiten, och workflowen lägger den på CurseForge tillsammans med de andra commitarna sedan förra versionen. Tomt = bara commitarna.",
+ "No changelog file: the text goes into the release commit, and the workflow puts it on CurseForge with the other commits since {last}.": "Ingen changelog-fil: texten hamnar i släpp-commiten, och workflowen lägger den på CurseForge tillsammans med de andra commitarna sedan {last}.",
+ "the start": "början"
 }

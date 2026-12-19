@@ -62,6 +62,21 @@ def test_release_plan_blockers(released_addon):
     assert any("changelog" in w for w in p.warnings)
 
 
+def test_release_text_without_changelog(released_addon):
+    """No changelog file: the text goes into the release commit (the workflow puts commit messages on CurseForge)."""
+    a = released_addon
+    a.changelogs = []
+    p = release.release_plan(a, "patch", [("fixed", "Works again"), ("changed", "Smaller")])
+    assert p.ok, p.blockers
+    commit = next(argv for _, argv in p.commands if "commit" in argv)
+    assert commit[-1] == "Bump version to 1.0.1\n\n- Fixed: Works again\n- Changed: Smaller"
+    assert any("release commit" in n for n in p.notes)
+    assert not any("changelog" in w for w in p.warnings)
+    # without text: only the title, as before
+    commit = next(argv for _, argv in release.release_plan(a, "patch", []).commands if "commit" in argv)
+    assert commit[-1] == "Bump version to 1.0.1"
+
+
 def test_no_release_workflow(released_addon):
     released_addon.release = False
     assert not release.release_plan(released_addon, "patch", []).ok

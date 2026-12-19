@@ -100,6 +100,10 @@ def release_plan(addon, part, entries, date=None):
             change(cl["file"], lambda s, st=cl["style"]: changelog.apply(st, s, new, date, entries))
     elif addon.changelogs:
         p.warnings.append(tr("No changelog text – the changelog files are left untouched."))
+    body = ""
+    if entries and not addon.changelogs:   # no changelog file: the text goes into the commit message, which the
+        body = "\n\n" + "\n".join(f"- {k.capitalize()}: {t}" for k, t in entries)   # workflow puts on CurseForge
+        p.notes.append(tr("No changelog file: the text goes into the release commit, and the workflow puts it on CurseForge with the other commits since {last}.", last=last or tr("the start")))  # noqa: E501
 
     p.commit_files = [f for f in tracked if f not in p.files]
     if p.commit_files:
@@ -113,7 +117,9 @@ def release_plan(addon, part, entries, date=None):
     msg = addon.release_commit.format(version=new, tag=tag)
     if add:
         p.commands.append((tr("Add the files to the commit"), _git(addon, "add", "--", *add)))
-        p.commands.append((f"Commit: {msg}", _git(addon, "commit", "-m", msg)))
+        p.commands.append((f"Commit: {msg}{body}", _git(addon, "commit", "-m", msg + body)))
+    elif body:   # nothing to change (version only in the tag): an empty commit carries the text
+        p.commands.append((f"Commit: {msg}{body}", _git(addon, "commit", "--allow-empty", "-m", msg + body)))
     if last and gitinfo.tag_annotated(addon, last):
         p.commands.append((tr("Tag {tag} (annotated, like the last one)", tag=tag), _git(addon, "tag", "-a", tag, "-m", f"Version {new}")))
     else:

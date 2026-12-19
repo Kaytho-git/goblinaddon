@@ -37,7 +37,7 @@ def main():
     missing = [(s, f) for s, f in u.items() if s not in sv]
     unused = [s for s in sv if not s.startswith("_") and s not in u]
     for s, f in missing:
-        print(f"saknas  {f}: {s}")
+        print(f"missing {f}: {s}")
     for s in unused:
         print(f"unused {s}")
     print(f"{len(u)} texts, {len(missing)} missing, {len(unused)} unused")

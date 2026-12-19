@@ -110,7 +110,7 @@ Pop {
                 makePlan();
             if (info.note)
                 statusText = info.note;
-            if (info.suggest)
+            if (info.suggest && backend.aiConnected)
                 suggest();
         } else if (k === "tocadd" || k === "tocremove" || k === "replace" || k === "rollback" || k === "dropunreleased" || k === "zip") {
             makePlan();
@@ -266,6 +266,7 @@ Pop {
                 return;
             }
             draft.text = text;
+            pp.stale();   // a plan shown before the draft came does not have the text
             pp.statusText = qsTr("Draft from %1 – change it freely, then \"Show what happens\".").arg(backend.aiName);
             pp.statusColor = "#8B98AD";
         }
@@ -358,10 +359,9 @@ Pop {
                 wrapMode: Text.Wrap
                 text: pp.info.files && pp.info.files.length
                       ? qsTr("Changelog (%1) – one line per entry, e.g. \"fixed: …\" (added / changed / fixed). In the repo's language.").arg(pp.info.files.join(", "))
-                      : qsTr("No changelog file in the repo – the workflow writes the CurseForge text from the commits.")
+                      : qsTr("What changed – one line per entry, e.g. \"fixed: …\" (added / changed / fixed). There is no changelog file, so it goes into the release commit, and the workflow puts it on CurseForge with the other commits since the last version. Empty = only the commits.")
             }
             Rectangle {
-                visible: !!(pp.info.files && pp.info.files.length)
                 width: parent.width
                 height: 120
                 radius: 6
@@ -396,7 +396,7 @@ Pop {
                 }
             }
             Btn {
-                visible: !!(pp.info.files && pp.info.files.length)
+                visible: backend.aiConnected
                 implicitHeight: 34
                 soft: true
                 enabledState: !pp.suggesting && pp.phase !== "running"
