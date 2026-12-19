@@ -127,6 +127,7 @@ NS_CALL = re.compile(r"\b(C_\w+)\.(\w+)\s*\(")
 METHOD = re.compile(r":\s*([A-Za-z_]\w*)\s*\(")
 DEFINES = re.compile(r"\bfunction\s+[\w.]*[.:](\w+)\s*\(|\b(\w+)\s*=\s*function\b|\[\"(\w+)\"\]\s*=\s*function\b")
 EVENT_REG = re.compile(r"\b(?:RegisterEvent|RegisterUnitEvent|UnregisterEvent|IsEventRegistered)\s*\(\s*[\"']([A-Z0-9_]+)")
+XML_GLOBAL = re.compile(r'<\w+[^>]*?\sname="([A-Za-z_]\w*)"')
 XML_TAG = re.compile(r"<([A-Z]\w+)[\s>/]")
 
 
@@ -159,6 +160,7 @@ def build_index(archive, ketho):
                 continue
             if member.name.endswith(".xml"):
                 tags.update(XML_TAG.findall(text))
+                defined.update(XML_GLOBAL.findall(text))   # ramar och typsnitt med namn (UIParent, GameFontNormal …)
                 continue
             code = re.sub(r"--\[\[.*?\]\]|--[^\n]*", "", text, flags=re.S)
             for line in code.splitlines():

@@ -12,6 +12,11 @@ function items(a, iface) {
     if (a.behind) l.push([qsTr("%1 behind GitHub").arg(a.behind), qsTr("origin/%1 is %2 commits ahead – fetch first.").arg(a.branch).arg(a.behind), "bad"]);
     if (n(a.tocMissing)) l.push([qsTr("toc lacks %1").arg(iface), qsTr("toc without %1: %2").arg(iface).arg(a.tocMissing.join(", ")), "bad"]);
     if (a.bugs) l.push([qsTr("%1 Lua errors").arg(a.bugs), a.bugs === 1 ? qsTr("1 Lua error from the game (BugSack).") : qsTr("%1 Lua errors from the game (BugSack).").arg(a.bugs), "bad"]);
+    if (a.base && !a.base.installed) l.push([qsTr("%1 missing").arg(a.base.base), qsTr("%1 builds on %2, which is not in AddOns.").arg(a.name).arg(a.base.base), "bad"]);
+    if (a.base && a.base.changed) l.push([qsTr("%1 updated").arg(a.base.base), qsTr("%1 was updated (%2 → %3) – check that what %4 uses still exists.").arg(a.base.base).arg(a.base.seen || "?").arg(a.base.now || "?").arg(a.name), "warn"]);
+    if (n(a.libsMissing)) l.push([qsTr("libraries missing"), qsTr("The code uses libraries the addon does not include: %1. Players get \"Cannot find a library instance\".").arg(a.libsMissing.join(", ")), "bad"]);
+    if (a.build && a.build.state === "failed") l.push([qsTr("upload failed"), qsTr("The upload of %1 to CurseForge failed on GitHub – see the log.").arg(a.build.tag), "bad"]);
+    if (a.build && a.build.state === "running") l.push([qsTr("uploading"), qsTr("GitHub is uploading %1 to CurseForge …").arg(a.build.tag), "release"]);
     if (a.luacheck) l.push(["luacheck " + a.luacheck, qsTr("luacheck has %1 warnings.").arg(a.luacheck), "bad"]);
     if (a.release && n(a.sinceTag))
         l.push([qsTr("%1 unreleased").arg(n(a.sinceTag)), (n(a.sinceTag) === 1 ? qsTr("1 commit is not released yet (since %1).") : qsTr("%1 commits are not released yet (since %2).").arg(n(a.sinceTag))).arg(a.tag), "release"]);

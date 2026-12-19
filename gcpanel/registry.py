@@ -37,6 +37,7 @@ class Addon:
     release: bool = False
     seasonal: list = field(default_factory=list)
     release_commit: str = "Bump version to {version}"
+    builds_on: str = ""        # ett tillägg till någon annans addon (mappen i AddOns): läses, ändras aldrig (basedon.py)
 
     @property
     def tagged(self):

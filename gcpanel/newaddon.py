@@ -6,7 +6,7 @@ import os
 import re
 import shutil
 
-from . import proc, registry, release, setup
+from . import basedon, proc, registry, release, setup
 from .i18n import t as tr
 
 NAME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{1,40}$")
@@ -59,12 +59,13 @@ def _global_identity():
     return shutil.which("git") is not None and ok("user.name") and ok("user.email")
 
 
-def toc_text(name, title, notes, author, interface):
+def toc_text(name, title, notes, author, interface, builds_on="", optional=False):
     lines = [f"## Interface: {interface}" if interface else "## Interface: 120000",
              f"## Title: {title}",
              f"## Notes: {notes}" if notes else None,
              f"## Author: {author}",
              "## Version: 0.1.0",
+             (f"## {'OptionalDeps' if optional else 'Dependencies'}: {builds_on}") if builds_on else None,
              f"## SavedVariables: {name}DB",
              "",
              f"{name}.lua",
@@ -108,7 +109,7 @@ RULES_FILE = "AGENTS.md"       # reglerna, korta: läses vid varje start (Codex 
 DETAILS_FILE = "docs/notes.md"  # detaljerna: AI:n söker i den när den behöver, läser den aldrig hel
 
 
-def agents_md(name, title, notes, notes_file=False):
+def agents_md(name, title, notes, notes_file=False, builds_on="", optional=False):
     """Reglerna – korta, de följer med varje AI-start. Detaljerna står i DETAILS_FILE."""
     about = f"{title}: {notes}" if notes else title
     extra = (f"- `{NOTES_FILE}` (local, never committed): read it at the start of a new chat. Keep it short: "
@@ -126,7 +127,7 @@ Files: `{name}.toc` (load order, Interface number), `{name}.lua`. Saved settings
 - Keep this file short (it is read at every start, under ~2 KB): what the addon is, the main files, the rules,
   at most one short line per feature. How each feature is built goes in `{DETAILS_FILE}`, one `## heading`
   per feature – write new details there, not here.
-{extra}"""
+{extra}""" + (basedon.rules_md(builds_on, optional) if builds_on else "")
 
 
 def claude_md():
@@ -141,12 +142,15 @@ so keep headings descriptive (e.g. `## Minimap button (Minimap.lua)`).
 """
 
 
-def registry_entry(name, repo):
-    return {
+def registry_entry(name, repo, builds_on=""):
+    e = {
         "name": name, "repo": repo, "workdir": f"{{AddOns}}/{name}", "gitdir": f"{{workspace}}/{name}.git",
         "branch": "main", "toc": [f"{name}.toc"], "tag_prefix": None, "version_in_toc": True,
         "version_files": [], "changelogs": [], "release": False, "seasonal": [],
     }
+    if builds_on:
+        e["builds_on"] = builds_on
+    return e
 
 
 def _insert_entry(text, entry):
@@ -182,7 +186,7 @@ def addon_obj(name, repo, reg):
                           toc=[f"{name}.toc"], tag_prefix=None, version_in_toc=True)
 
 
-def plan(reg, name, title, notes, slug, interface, notes_file=False):
+def plan(reg, name, title, notes, slug, interface, notes_file=False, builds_on="", optional=False):
     """(Plan, Addon). Inget ändras här. notes_file = användaren valde latest-added.txt (annars görs inget med den)."""
     name, slug = name.strip(), slug.strip()
     gh = setup.use_github()
@@ -200,6 +204,11 @@ def plan(reg, name, title, notes, slug, interface, notes_file=False):
         p.blockers.append(tr("Cannot find the GitHub account – sign in with gh auth login."))
     if reg.get(name):
         p.blockers.append(tr("{name} is already in the list.", name=name))
+    builds_on = (builds_on or "").strip()
+    if builds_on and (builds_on != os.path.basename(builds_on) or not basedon.installed(reg.addons_dir, builds_on)):
+        p.blockers.append(tr("{base} is not in AddOns – choose an installed addon to build on.", base=builds_on))
+    elif builds_on and builds_on.lower() == name.lower():
+        p.blockers.append(tr("An add-on needs its own name, not the name of the addon it builds on."))
     if repo and any(x.repo.lower() == repo.lower() for x in reg.addons):
         p.blockers.append(tr("{repo} is already used by another addon.", repo=repo))
     if os.path.exists(a.workdir):
@@ -223,9 +232,10 @@ def plan(reg, name, title, notes, slug, interface, notes_file=False):
     else:
         p.notes.append(tr("Only on this computer (without GitHub): the versions are saved in git here. GitHub can be connected later."))
     p.files = {
-        f"{name}.toc": ("", toc_text(name, title, notes.strip(), user or _global_name() or owner or name, interface)),
+        f"{name}.toc": ("", toc_text(name, title, notes.strip(), user or _global_name() or owner or name, interface,
+                                     builds_on, optional)),
         f"{name}.lua": ("", lua_text(name)),
-        RULES_FILE: ("", agents_md(name, title, notes.strip(), notes_file)),
+        RULES_FILE: ("", agents_md(name, title, notes.strip(), notes_file, builds_on, optional)),
         "CLAUDE.md": ("", claude_md()),
         DETAILS_FILE: ("", details_md(name)),
     }
@@ -233,7 +243,9 @@ def plan(reg, name, title, notes, slug, interface, notes_file=False):
         p.files[NOTES_FILE] = ("", notes_text(name))
     with open(registry.REGISTRY, encoding="utf-8") as f:
         old = f.read()
-    p.files[registry.REGISTRY] = (old, _insert_entry(old, registry_entry(name, repo)))
+    p.files[registry.REGISTRY] = (old, _insert_entry(old, registry_entry(name, repo, builds_on)))
+    if builds_on:
+        p.notes.append(tr("Builds on {base} ({kind} in the toc). The AI reads a copy of {base}'s code and never changes it.", base=builds_on, kind="OptionalDeps" if optional else "Dependencies"))  # noqa: E501
     g = lambda *args: release._git(a, *args)  # noqa: E731
     p.commands += [
         (tr("git init (the git folder in the workspace)"),

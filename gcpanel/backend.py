@@ -2,6 +2,7 @@
 modulerna (gitinfo, release, newaddon, claude_run …) – här bara det QML behöver."""
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -9,7 +10,7 @@ import time
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from . import ai, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, i18n, icons, importer, look, newaddon, patchreport, popdata, proc, registry, release, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, wowapi
+from . import adopt, ai, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, i18n, icons, importer, look, newaddon, patchreport, popdata, proc, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, wowapi, wowcheck
 
 
 def dot(st):
@@ -83,6 +84,11 @@ class Backend(QObject):
     setupScanned = Signal(str)   # json {wow: [...], tools: {...}}
     loginChecked = Signal(str, str)   # program, json setup.login_status
     importScanned = Signal(str)  # json importer.scan() eller {error}
+    adoptScanned = Signal(str)   # json [adopt.candidates()] eller {error}
+    baseScanned = Signal(str)    # json [{folder, title}] – Ny addon → Bygger på …
+    _baseReady = Signal(str, str)    # från tråden: addon, frågan till AI:n
+    _baseSeenDone = Signal(str)
+    _ciDone = Signal(str, object)   # från tråden: addon, package.build_status (uppladdningen på GitHub)
     updateChanged = Signal()     # uppdateringen av GoblinAddon själv (update.py): kollad / kollas
     updateFound = Signal(str)    # något nytt hittades nu (kort text till win.say)
     updateApplied = Signal(str)  # json {ok, log, pip}
@@ -92,6 +98,10 @@ class Backend(QObject):
         super().__init__()
         self._load_registry()
         self._busy = set()
+        self._builds = {}       # addon → package.build_status (senaste uppladdningen på GitHub)
+        self._ciDone.connect(self._on_ci)
+        self._baseReady.connect(self._on_base_ready)
+        self._baseSeenDone.connect(self.refresh_one)
         self._statusDone.connect(self._on_status)
         # chatten: pågående session per addon (fönstret), allt annat är Historik i state/chats/
         self._open = set()      # addons vars pågående session har fått sin rubrik i filen
@@ -278,6 +288,17 @@ class Backend(QObject):
             except Exception as e:  # noqa: BLE001
                 out = {"error": str(e)[:300]}
             self.importScanned.emit(json.dumps(out, ensure_ascii=False))
+        self._thread(work)
+
+    @Slot()
+    def adoptScan(self):
+        """Lägg till befintlig addon: mapparna i AddOns som inte är med (läser bara, i en tråd)."""
+        def work():
+            try:
+                out = {"folders": adopt.candidates(self.reg)}
+            except Exception as e:  # noqa: BLE001
+                out = {"error": str(e)[:300]}
+            self.adoptScanned.emit(json.dumps(out, ensure_ascii=False))
         self._thread(work)
 
     @Slot(str)
@@ -631,6 +652,115 @@ class Backend(QObject):
         if errs and name not in self._runs:
             self.send(name, bugs.prompt(name, errs))
 
+    # ── uppladdningen till CurseForge på GitHub (package.build_status) ──
+    @Slot(str)
+    def watchBuild(self, name):
+        """Efter Släpp: följer release-workflown på GitHub tills den är klar (högst 20 minuter, i en tråd)."""
+        a = self._addon(name)
+        if not a or not a.release or not a.repo:
+            return
+
+        def work():
+            time.sleep(8)   # GitHub hinner starta körningen efter taggen
+            end = time.time() + 20 * 60
+            while time.time() < end:
+                b = package.build_status(a)
+                self._ciDone.emit(name, b)
+                if b and b["state"] != "running":
+                    return
+                time.sleep(20)
+        self._thread(work)
+
+    def _on_ci(self, name, b):
+        self._builds[name] = b
+        if name in self._status:
+            self._status[name]["build"] = b
+            self.statusChanged.emit()
+
+    @Slot()
+    def openZipFolder(self):
+        """Mappen där zip-filerna hamnar (package.zip_dir)."""
+        d = package.zip_dir()
+        if os.path.isdir(d):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(d))
+
+    @Slot(str)
+    def openUrl(self, url):
+        if url.startswith("https://"):
+            QDesktopServices.openUrl(QUrl(url))
+
+    # ── tillägg till någon annans addon (basedon.py) ──
+    @Slot()
+    def baseScan(self):
+        """Ny addon → Bygger på …: de installerade addonsen i AddOns (mappnamn + titel), i en tråd."""
+        def work():
+            out = []
+            try:
+                base = self.reg.addons_dir
+                for f in sorted(os.listdir(base), key=str.lower):
+                    p = os.path.join(base, f)
+                    if f.startswith((".", "Blizzard_")) or not os.path.isdir(p):
+                        continue
+                    tocs = [t for t in os.listdir(p) if t.lower().endswith(".toc")]
+                    if not tocs:
+                        continue
+                    title = ""
+                    try:
+                        m = re.search(r"^##\s*Title\s*:\s*(.+?)\s*$", toc.read(os.path.join(p, tocs[0])), re.M)
+                        title = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", m.group(1)) if m else ""
+                    except OSError:
+                        pass
+                    out.append({"folder": f, "title": title or f})
+            except OSError:
+                pass
+            self.baseScanned.emit(json.dumps(out, ensure_ascii=False))
+        self._thread(work)
+
+    @Slot(str)
+    def baseCheck(self, name):
+        """Originalet har uppdaterats: AI:n kollar tillägget mot ändringarna, sedan blir det nya den kollade."""
+        a = self._addon(name)
+        st = (self._status.get(name) or {}).get("base")
+        if not a or not st or name in self._runs:
+            return
+
+        def work():
+            diff = basedon.diff_text(self.reg.addons_dir, a.builds_on)
+            basedon.snapshot(self.reg.addons_dir, a.builds_on)
+            self._baseReady.emit(name, basedon.prompt(a, a.builds_on, st, diff))
+        self._thread(work)
+
+    def _on_base_ready(self, name, text):
+        a = self._addon(name)
+        if a and name not in self._runs:
+            self.start_claude(a, text, show_prompt=i18n.t("Check {name} against the new {base}.", name=name, base=a.builds_on))
+        self.refresh_one(name)
+
+    @Slot(str)
+    def baseSeen(self, name):
+        """Originalets nya version räknas som kollad (kopian läses om), utan AI."""
+        a = self._addon(name)
+        if not a or not a.builds_on:
+            return
+
+        def work():
+            basedon.snapshot(self.reg.addons_dir, a.builds_on)
+            self._baseSeenDone.emit(name)
+        self._thread(work)
+
+    @Slot(str, result=str)
+    def lintRows(self, name):
+        """Felkollens varningar för listan (wowcheck.parse på luacheck-texten i statusen)."""
+        st = self._status.get(name) or {}
+        return json.dumps(wowcheck.parse(st.get("luacheckText") or ""), ensure_ascii=False)
+
+    @Slot(str)
+    def lintAsk(self, name):
+        """Skickar felkollens varningar till den valda AI:n i addonens chatt."""
+        text = (self._status.get(name) or {}).get("luacheckText")
+        if text and name not in self._runs:
+            self.send(name, wowcheck.prompt(name, text))
+
     @Slot(str)
     def bugsDismiss(self, name):
         """Döljer felen som finns nu (BugSacks fil rörs inte; nya fel syns igen)."""
@@ -661,7 +791,21 @@ class Backend(QObject):
                     st = gitinfo.status(a, self.interface_, do_fetch=fetch)
                 except Exception as e:  # noqa: BLE001
                     st = gitinfo.Status(error=str(e)[:80])
-                self._statusDone.emit(a.name, json.dumps(status_dict(a, st), ensure_ascii=False))
+                d = status_dict(a, st)
+                try:   # biblioteken som saknas; uppladdningen på GitHub bara när det hämtas (nätet)
+                    d["libsMissing"] = package.libs_missing(a) if not st.error else []
+                    if fetch:
+                        self._builds[a.name] = package.build_status(a)
+                except Exception:  # noqa: BLE001
+                    d["libsMissing"] = []
+                d["build"] = self._builds.get(a.name)
+                try:   # tillägg till någon annans addon: har originalet uppdaterats sedan det kollades?
+                    d["base"] = basedon.state(self.reg.addons_dir, a)
+                except Exception:  # noqa: BLE001
+                    d["base"] = None
+                if d["libsMissing"]:
+                    d["dot"] = "bad"
+                self._statusDone.emit(a.name, json.dumps(d, ensure_ascii=False))
         threading.Thread(target=work, daemon=True).start()
 
     def _on_status(self, name, data):
@@ -812,8 +956,15 @@ class Backend(QObject):
             claude_run.set_session(a.name, None)
         self.chatAdd(a.name, "you", show_prompt or prompt)
         n = a.name
+        add_dirs = []
+        if a.builds_on:   # tillägg: kopian av originalets kod att läsa (basedon.py), aldrig originalet självt
+            ref = basedon.ref_dir(a.builds_on)
+            if os.path.isdir(ref):
+                add_dirs.append(ref)
+                if not claude_run.get_session(n):   # ny session: var originalet finns och reglerna
+                    prompt = basedon.note(a) + prompt
         run = claude_run.Run(
-            prompt, a.workdir, session=claude_run.get_session(n),
+            prompt, a.workdir, session=claude_run.get_session(n), add_dirs=add_dirs,
             on_text=lambda t: self._chatAdd.emit(n, "claude", t),
             on_tool=lambda t: self._chatAdd.emit(n, "tool", t),
             on_done=lambda r, res, err: self._runDone.emit(n, r, res, err or ""),
@@ -926,6 +1077,10 @@ class Backend(QObject):
                     plan = importer.plan(self.reg, getattr(self, "_import_scan", None) or {"addons": []},
                                          p.get("repos") or [])
                     a = importer.Target
+                elif kind == "zip":
+                    plan, a = package.zip_plan(addon), addon
+                elif kind == "adopt":
+                    plan, a = adopt.plan(self.reg, p.get("folder", ""))
                 elif kind == "curseforge":   # token går aldrig genom programmet (användaren lägger in den på GitHub)
                     plan = curseforge.plan(addon, p.get("project", ""))
                     a = addon
@@ -940,7 +1095,8 @@ class Backend(QObject):
                 elif kind == "newaddon":
                     plan, a = newaddon.plan(self.reg, p.get("name", ""), p.get("title", ""), p.get("notes", ""),
                                             p.get("slug", ""), self.interface_,
-                                            notes_file=bool(p.get("notesFile")))
+                                            notes_file=bool(p.get("notesFile")), builds_on=p.get("buildsOn", ""),
+                                            optional=bool(p.get("optional")))
                 else:
                     raise ValueError(kind)
                 text = release.describe(plan, a)

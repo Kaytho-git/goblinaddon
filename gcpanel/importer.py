@@ -17,11 +17,10 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
-from . import changelog, gitinfo, newaddon, proc, registry, release, setup
+from . import detect, gitinfo, newaddon, proc, registry, release, setup
 from .i18n import t as tr
 
 TIMEOUT = 30
-FLAVOR_RE = re.compile(r"[-_](Mainline|Classic|Vanilla|TBC|BCC|Wrath|WOTLKC|Cata|Mists|MoP|Standard)$", re.I)
 # gh sköter inloggningen åt git (privata repon), även om git inte är inställt för det
 GH_CRED = ["-c", "credential.https://github.com.helper=",
            "-c", "credential.https://github.com.helper=!gh auth git-credential"]
@@ -52,8 +51,7 @@ def _file(nwo, path, ref):
         return ""
 
 
-def _base(toc_path):
-    return FLAVOR_RE.sub("", os.path.splitext(os.path.basename(toc_path))[0])
+_base = detect.toc_base
 
 
 def addon_tocs(paths):
@@ -68,26 +66,8 @@ def addon_tocs(paths):
     return sorted(out, key=lambda p: (p.count("/"), p.lower()))
 
 
-def changelog_style(name, text):
-    if name.lower().endswith(".lua"):
-        return "lua-table" if changelog.LUA_ENTRY_RE.search(text) else None
-    if name.lower().endswith(".md"):
-        if not changelog.MD_VER_RE.search(text):
-            return None
-        return "md-dated-kinds" if re.search(r"^(?:###\s+|\s*[-*]\s+\*\*)(Added|Changed|Fixed)\b", text, re.M | re.I) else "md-plain"
-    if changelog.TXT_DATED_RE.search(text):
-        return "txt-dated-underline"
-    if changelog.UNREL_RE.search(text) or changelog.TXT_VER_RE.search(text):
-        return "txt-underline-unreleased"
-    return None
-
-
-def tag_prefix(tags):
-    if any(re.match(r"v\d", t) for t in tags):
-        return "v"
-    if any(re.match(r"\d", t) for t in tags):
-        return ""
-    return None
+changelog_style = detect.changelog_style
+tag_prefix = detect.tag_prefix
 
 
 def _remote_repo(path):
@@ -129,22 +109,21 @@ def _one(r, reg_repos, local):
     else:   # flera addons i undermappar (t.ex. UI + UI_Config): mapparna länkas var för sig
         pack = sorted({t.split("/")[0] for t in tocs if t.count("/") == 1})
         name = min(pack, key=len) if pack else r["name"]   # GoblincakesUI + GoblincakesUI_Config → GoblincakesUI
-    toc_text = _file(nwo, tocs[0], branch)
     tags = [t["name"] for t in (_api(f"repos/{nwo}/tags?per_page=100") or [])]
-    logs = []
-    for p in paths:
-        if "/" not in p and re.match(r"(?i)^changelog(\.md|\.txt|\.lua)?$", p):
-            st = changelog_style(p, _file(nwo, p, branch))
-            if st:
-                logs.append({"file": p, "style": st})
+    texts = {}
+
+    def read(rel):   # varje fil ett anrop – bara det som behövs, och en gång
+        if rel not in texts:
+            texts[rel] = _file(nwo, rel, branch)
+        return texts[rel]
+    found = detect.summary(paths, read, tags, tocs, max_code=12)
     d = {"repo": nwo, "name": name, "branch": branch, "toc": tocs, "pack": pack,
          "private": r.get("isPrivate", False), "fork": r.get("isFork", False),
          "parent": ((r.get("parent") or {}).get("owner", {}).get("login", "") + "/" + (r.get("parent") or {}).get("name", "")).strip("/"),
          "description": r.get("description") or "", "archived": r.get("isArchived", False),
-         "release": ".github/workflows/release.yml" in paths,
-         "tag_prefix": tag_prefix(tags), "tags": len(tags),
-         "version_in_toc": "@project-version@" not in toc_text,
-         "changelogs": logs}
+         "release": found["release"], "tag_prefix": found["tag_prefix"], "tags": len(tags),
+         "version_in_toc": found["version_in_toc"], "version_files": found["version_files"],
+         "changelogs": found["changelogs"], "pkgmeta": found["pkgmeta"]}
     if nwo.lower() in reg_repos:
         d["state"] = "listed"
     elif nwo.lower() in local:
@@ -173,7 +152,7 @@ def scan(reg):
 def _entry(d, workdir):
     return {"name": d["name"], "repo": d["repo"], "workdir": workdir, "gitdir": None, "branch": d["branch"],
             "toc": d["toc"], "tag_prefix": d["tag_prefix"], "version_in_toc": d["version_in_toc"],
-            "version_files": [], "changelogs": d["changelogs"], "release": d["release"], "seasonal": []}
+            "version_files": d.get("version_files", []), "changelogs": d["changelogs"], "release": d["release"], "seasonal": []}
 
 
 def _rel(path, reg):
@@ -188,6 +167,19 @@ def _link_cmd(src, dst):
     if sys.platform == "win32":
         return ["cmd", "/c", "mklink", "/J", dst, src]
     return ["ln", "-s", src, dst]
+
+
+def found_notes(d):
+    """Vad som lästes ur addonen, för planen (så att användaren ser varför registret ser ut som det gör)."""
+    out = []
+    for vf in d.get("version_files") or []:
+        out.append(tr("{name}: the version is also in {file} – Release changes it there too.", name=d["name"], file=vf["file"]))
+    if not d.get("version_in_toc", True):
+        out.append(tr("{name}: the toc has @project-version@ – the version comes from the tag.", name=d["name"]))
+    pkg = d.get("pkgmeta") or {}
+    if pkg.get("package_as") and pkg["package_as"] != d["name"]:
+        out.append(tr("{name}: .pkgmeta packages it as {other} – players get a folder with that name.", name=d["name"], other=pkg["package_as"]))  # noqa: E501
+    return out
 
 
 def plan(reg, data, chosen):
@@ -217,6 +209,7 @@ def plan(reg, data, chosen):
             continue
         names.add(d["name"].lower())
         added += 1
+        p.notes += found_notes(d)
         if d["state"] == "local":
             p.notes.append(tr("{name}: already in AddOns ({path}) – connected, not cloned.", name=d["name"], path=d["path"]))
             text = newaddon._insert_entry(text, _entry(d, _rel(d["path"], reg)))

@@ -125,17 +125,29 @@ def current_version(addon):
 
 
 def luacheck(addon):
-    """None = ingen .luacheckrc, annars (antal varningar, utdata)."""
-    if not os.path.isfile(addon.path(".luacheckrc")):
+    """None = ingen felkoll (ingen .luacheckrc och inget WoW-index), annars (antal varningar, utdata).
+    Utan egen .luacheckrc: GoblinAddons inbyggda (wowcheck.py – syntaxfel och globaler)."""
+    from . import wowcheck   # noqa: PLC0415
+    own = os.path.isfile(addon.path(".luacheckrc"))
+    extra = [] if own else wowcheck.args_for(addon)
+    if not own and "--config" not in extra:
         return None
     try:
-        r = subprocess.run([*proc.luacheck_argv(), ".", "--formatter", "plain", "--codes", "-q"],
+        r = subprocess.run([*proc.luacheck_argv(), ".", *extra, "--formatter", "plain", "--codes", "-q"],
                            cwd=addon.workdir, capture_output=True, timeout=180, **proc.kwargs())
     except (OSError, subprocess.TimeoutExpired) as e:
         return (-1, str(e))
     lines = [l for l in r.stdout.splitlines() if l.strip()]
     if r.returncode >= 2 and not lines:
         return (-1, r.stderr.strip())
+    if not own:
+        def read(rel):
+            try:
+                with open(addon.path(rel), encoding="utf-8", errors="replace") as f:
+                    return f.read()
+            except OSError:
+                return ""
+        lines = wowcheck.drop_guarded(lines, read)
     return (len(lines), "\n".join(lines))
 
 

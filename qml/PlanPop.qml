@@ -24,6 +24,11 @@ Pop {
     property string part: "patch"
     property bool slugAuto: true
     property bool suggesting: false
+    property var folders: null           // adopt: adopt.candidates() (null = läses)
+    property string pick: ""             // adopt: vald mapp
+    property bool showAll: false         // adopt: också addons som andra skrivit
+    property var bases: []               // newaddon: installerade addons att bygga på (backend.baseScan)
+    property string base: ""             // newaddon: vald addon att bygga på ("" = egen addon)
     signal openAddon(string name)
     signal openFile(string name, string path)   // newfile: den skapade filen → editorn
 
@@ -38,7 +43,9 @@ Pop {
          : kind === "removeaddon" ? qsTr("Remove %1").arg(name)
          : kind === "rollback" ? qsTr("Back to version %1").arg(file)
          : kind === "dropunreleased" ? qsTr("Remove the unreleased commits in %1").arg(name)
-         : kind === "curseforge" ? qsTr("Release %1 to CurseForge – set up").arg(name) : qsTr("New addon")
+         : kind === "curseforge" ? qsTr("Release %1 to CurseForge – set up").arg(name)
+         : kind === "adopt" ? qsTr("Add an addon you already have")
+         : kind === "zip" ? qsTr("Zip %1").arg(name) : qsTr("New addon")
     sub: local ? qsTr("Saves the changes as a new version, only on this computer (no GitHub).")
        : kind === "push" ? qsTr("Sends %1 to GitHub (main). Nothing is tagged.").arg(name)
        : kind === "release" ? qsTr("A new tag uploads to CurseForge. Read the preview carefully before you release.")
@@ -47,6 +54,8 @@ Pop {
        : kind === "newfile" ? qsTr("The path in the addon's folder. You see what is done before anything is created; the file then opens in the editor.")
        : kind === "replace" ? qsTr("Every match in the addon's files is replaced. Read the changes below before you replace.")
        : kind === "removeaddon" ? qsTr("%1 is taken out of GoblinAddon's list. Its repo on GitHub is never touched.").arg(name)
+       : kind === "zip" ? qsTr("The addon as players get it, in a zip you can upload or share. The addon's files are not changed.")
+       : kind === "adopt" ? qsTr("A folder in AddOns that is not in the list. GoblinAddon reads the addon and fills in the rest – its files are never changed.")
        : kind === "curseforge" ? qsTr("Once, then Release uploads every new version by itself. Nothing is done until you press the button.")
        : kind === "dropunreleased" ? qsTr("The commits since the last release change nothing in the files, so they can be removed – the addon then has nothing unreleased.")
        : kind === "rollback" ? qsTr("The files in %1 become as they were in this version. Nothing is committed – you see the change under Changes and save it with Push / Save version.").arg(name)
@@ -76,6 +85,12 @@ Pop {
             f.text = "";
         addToc = true;
         addTocSet = false;
+        pick = "";
+        showAll = false;
+        folders = null;
+        base = "";
+        baseField.text = "";
+        optBox.checked = false;
         info = k === "push" ? JSON.parse(backend.pushInfo(n)) : k === "release" ? JSON.parse(backend.releaseInfo(n))
              : k === "tocadd" ? JSON.parse(backend.tocAddInfo(n, file))
              : k === "curseforge" ? JSON.parse(backend.curseforgeInfo(n)) : ({});
@@ -97,8 +112,12 @@ Pop {
                 statusText = info.note;
             if (info.suggest)
                 suggest();
-        } else if (k === "tocadd" || k === "tocremove" || k === "replace" || k === "rollback" || k === "dropunreleased") {
+        } else if (k === "tocadd" || k === "tocremove" || k === "replace" || k === "rollback" || k === "dropunreleased" || k === "zip") {
             makePlan();
+        } else if (k === "adopt") {
+            statusText = qsTr("Reading the AddOns folder …");
+            statusColor = "#8B98AD";
+            backend.adoptScan();
         } else if (k === "newfile") {
             fileField.text = file ? file + "/" : "";
             tocTimer.restart();
@@ -106,6 +125,8 @@ Pop {
             statusColor = "#8B98AD";
             Qt.callLater(() => { fileField.field.forceActiveFocus(); fileField.field.cursorPosition = fileField.text.length; });
         } else {
+            if (k === "newaddon")
+                backend.baseScan();
             statusText = qsTr("Fill in and press \"Show what happens\".");
             statusColor = "#8B98AD";
             nameField.field.forceActiveFocus();
@@ -128,10 +149,12 @@ Pop {
             return { "sha": file };
         if (kind === "curseforge")
             return { "project": cfProject.text };
+        if (kind === "adopt")
+            return { "folder": pick };
         if (kind === "newfile")
             return { "file": newPath(), "addToc": addToc, "toc": tocInfo ? tocInfo.toc : "", "after": after };
         return { "name": nameField.text, "title": titleField.text, "notes": notesField.text, "slug": slugField.text,
-                 "notesFile": notesBox.checked };
+                 "notesFile": notesBox.checked, "buildsOn": base, "optional": optBox.checked };
     }
     function makePlan() {
         phase = "planning";
@@ -139,6 +162,10 @@ Pop {
         statusText = qsTr("Working out the plan …");
         statusColor = "#8B98AD";
         token = backend.makePlan(kind, name, JSON.stringify(params()));
+    }
+    function choose(folder) {
+        pick = folder;
+        makePlan();
     }
     function stale() {
         if (phase === "running" || phase === "done" || !visible)
@@ -197,12 +224,36 @@ Pop {
             pp.statusText = d.ok ? qsTr("Done.") : qsTr("Failed – nothing more was done after the error.");
             pp.statusColor = d.ok ? "#4CB782" : accent.errorBright;
             backend.planFinished(data);
-            if (d.ok && pp.kind === "newaddon")
+            if (d.ok && pp.kind === "release")
+                backend.watchBuild(d.name);   // uppladdningen på GitHub syns i läget tills den är klar
+            if (d.ok && (pp.kind === "newaddon" || pp.kind === "adopt"))
                 pp.openAddon(d.name);
             if (d.ok && pp.kind === "newfile") {   // filen finns: rakt in i editorn
                 const path = pp.newPath();
                 pp.close();
                 pp.openFile(pp.name, path);
+            }
+        }
+        function onBaseScanned(data) {
+            pp.bases = JSON.parse(data);
+        }
+        function onAdoptScanned(data) {
+            if (pp.kind !== "adopt" || !pp.visible)
+                return;
+            const d = JSON.parse(data);
+            if (d.error) {
+                pp.statusText = d.error;
+                pp.statusColor = accent.errorBright;
+                return;
+            }
+            pp.folders = d.folders;
+            const own = d.folders.filter(f => f.own);
+            pp.showAll = own.length === 0;
+            if (own.length === 1)
+                pp.choose(own[0].folder);
+            else {
+                pp.statusText = d.folders.length ? qsTr("Choose the addon.") : qsTr("Every addon in AddOns is already in the list.");
+                pp.statusColor = "#8B98AD";
             }
         }
         function onSuggestDone(n, text, err) {
@@ -571,6 +622,90 @@ Pop {
             }
         }
 
+        // ── Ny addon | Lägg till en du redan har (adopt.py) ──
+        Row {
+            visible: pp.kind === "newaddon" || pp.kind === "adopt"
+            spacing: 6
+            Btn {
+                selected: pp.kind === "newaddon"
+                text: qsTr("New addon")
+                onClicked: if (pp.kind !== "newaddon" && !pp.locked) pp.show("newaddon", "")
+            }
+            Btn {
+                selected: pp.kind === "adopt"
+                text: qsTr("One I already have")
+                onClicked: if (pp.kind !== "adopt" && !pp.locked) pp.show("adopt", "")
+            }
+        }
+        Column {
+            id: adoptBox
+            visible: pp.kind === "adopt"
+            width: parent.width
+            spacing: 2
+            readonly property var rows: pp.folders ? pp.folders.filter(f => f.own || pp.showAll) : []
+            Flickable {
+                id: adoptList
+                width: parent.width
+                height: Math.min(contentHeight, 230)
+                contentHeight: adoptCol.height
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                G.FastWheel { flick: adoptList }
+                Column {
+                    id: adoptCol
+                    width: adoptList.width
+                    spacing: 2
+                    Repeater {
+                        model: adoptBox.rows
+                        delegate: Rectangle {
+                            required property var modelData
+                            width: adoptCol.width
+                            height: 44
+                            radius: 6
+                            color: pp.pick === modelData.folder ? "#1D2533" : rowArea.containsMouse ? "#161C27" : "transparent"
+                            Column {
+                                anchors { left: parent.left; leftMargin: 10; right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
+                                spacing: 1
+                                Text {
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: modelData.folder + (modelData.title !== modelData.folder ? "  <font color='#566173'>" + modelData.title + "</font>" : "")
+                                    textFormat: Text.StyledText
+                                    color: "#E6ECF5"
+                                    font.family: "IBM Plex Sans"
+                                    font.pixelSize: G.Type.small
+                                }
+                                Text {
+                                    visible: text !== ""
+                                    width: parent.width
+                                    elide: Text.ElideRight
+                                    text: [modelData.author ? qsTr("by %1").arg(modelData.author) : "",
+                                           modelData.repo ? modelData.repo : modelData.git ? qsTr("git, not on GitHub") : "",
+                                           modelData.downloaded ? qsTr("downloaded from CurseForge/Wago") : ""].filter(x => x).join("  ·  ")
+                                    color: "#5C6880"
+                                    font.family: "IBM Plex Sans"
+                                    font.pixelSize: G.Type.small
+                                }
+                            }
+                            MouseArea {
+                                id: rowArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                enabled: !pp.locked
+                                onClicked: pp.choose(parent.modelData.folder)
+                            }
+                        }
+                    }
+                }
+            }
+            Btn {
+                visible: !!pp.folders && !pp.showAll && pp.folders.some(f => !f.own)
+                text: qsTr("Show the other addons in AddOns (%1)").arg(pp.folders ? pp.folders.filter(f => !f.own).length : 0)
+                onClicked: pp.showAll = true
+            }
+        }
+
         // ── Ny addon ──
         Grid {
             visible: pp.kind === "newaddon"
@@ -596,6 +731,77 @@ Pop {
                 width: form.width - 120
                 hint: qsTr("e.g. myaddon")
                 onEdited: { pp.slugAuto = text === ""; pp.stale(); }
+            }
+            Label { height: 40; verticalAlignment: Text.AlignVCenter; text: qsTr("Builds on") }
+            Field {
+                id: baseField
+                width: form.width - 120
+                hint: qsTr("Optional: an installed addon yours adds to (e.g. Details) – it is never changed")
+                onEdited: {
+                    const t = text.trim();
+                    pp.base = pp.bases.some(b => b.folder === t) ? t : "";
+                    pp.stale();
+                }
+            }
+        }
+        // ── Bygger på … (basedon.py): ett tillägg till någon annans addon ──
+        Column {
+            id: baseBox
+            visible: pp.kind === "newaddon" && (hits.length > 0 || pp.base !== "")
+            width: parent.width
+            spacing: 6
+            readonly property var hits: {
+                const q = baseField.text.trim().toLowerCase();
+                if (!q || pp.base === baseField.text.trim()) return [];
+                return pp.bases.filter(b => b.folder.toLowerCase().indexOf(q) >= 0 || b.title.toLowerCase().indexOf(q) >= 0).slice(0, 6);
+            }
+            Repeater {
+                model: baseBox.hits
+                delegate: Rectangle {
+                    required property var modelData
+                    x: baseField.x
+                    width: baseField.width
+                    height: 30
+                    radius: 6
+                    color: hitArea.containsMouse ? "#161C27" : "transparent"
+                    Text {
+                        anchors { left: parent.left; leftMargin: 10; verticalCenter: parent.verticalCenter }
+                        text: modelData.folder + (modelData.title !== modelData.folder ? "  <font color='#566173'>" + modelData.title + "</font>" : "")
+                        textFormat: Text.StyledText
+                        color: "#E6ECF5"
+                        font.family: "IBM Plex Sans"
+                        font.pixelSize: G.Type.small
+                    }
+                    MouseArea {
+                        id: hitArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: { baseField.text = parent.modelData.folder; pp.base = parent.modelData.folder; pp.stale(); }
+                    }
+                }
+            }
+            Row {
+                visible: pp.base !== ""
+                x: baseField.x
+                spacing: 10
+                G.CheckSquare {
+                    id: optBox
+                    v2: true
+                    size: 18
+                    y: 1
+                    onCheckedChanged: pp.stale()
+                    MouseArea { anchors { fill: parent; margins: -4 } cursorShape: Qt.PointingHandCursor; onClicked: optBox.checked = !optBox.checked }
+                }
+                Text {
+                    width: form.width - 150
+                    wrapMode: Text.Wrap
+                    text: qsTr("Works without %1 too (OptionalDeps instead of Dependencies)").arg(pp.base)
+                    color: "#B7C1D0"
+                    font.family: "IBM Plex Sans"
+                    font.pixelSize: G.Type.small
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: optBox.checked = !optBox.checked }
+                }
             }
         }
         Row {
@@ -653,6 +859,13 @@ Pop {
         Btn {
             soft: true
             implicitHeight: 36
+            visible: pp.kind === "zip" && pp.phase === "done"
+            text: qsTr("Open the folder")
+            onClicked: backend.openZipFolder()
+        },
+        Btn {
+            soft: true
+            implicitHeight: 36
             visible: pp.phase !== "done"
             enabledState: pp.phase !== "running" && pp.phase !== "planning"
             text: qsTr("Show what happens")
@@ -670,6 +883,8 @@ Pop {
                 : pp.kind === "rollback" ? qsTr("Go back to this version")
                 : pp.kind === "dropunreleased" ? qsTr("Remove the commits")
                 : pp.kind === "curseforge" ? qsTr("Set up CurseForge")
+                : pp.kind === "adopt" ? qsTr("Add to the list")
+                : pp.kind === "zip" ? qsTr("Make the zip")
                 : pp.kind === "removeaddon" ? (delBox.checked ? qsTr("Remove and delete the files") : qsTr("Remove from the list"))
                 : backend.useGithub ? qsTr("Create the addon and the private repo") : qsTr("Create the addon")
             onClicked: {

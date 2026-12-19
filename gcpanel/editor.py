@@ -24,7 +24,7 @@ import subprocess
 import sys
 from urllib.parse import quote
 
-from . import gitinfo, proc, setup
+from . import gitinfo, proc, setup, wowcheck
 from .i18n import t as tr
 
 MAX_BYTES = 3 * 1024 * 1024
@@ -362,13 +362,14 @@ LINT_RE = re.compile(r":(\d+):(\d+)-(\d+): \(([EW])(\d+)\) (.*)$")
 
 def lint(addon, rel, text):
     """luacheck på texten (som den står i editorn). [{line, col, endCol, severity, code, message, source}].
-    Med .luacheckrc i repot gäller den (även files[...] för filen); utan bara syntaxfel – WoW:s globaler skulle
-    annars ge en varning per API-anrop. Inte Lua, ingen luacheck eller fel vid körningen → []."""
+    Med .luacheckrc i repot gäller den (även files[...] för filen); utan den GoblinAddons inbyggda (wowcheck.py:
+    syntaxfel och globaler med WoW:s API godkänt), och utan WoW-index bara syntaxfel. Inte Lua, ingen luacheck eller fel vid körningen → []."""
     if not rel.lower().endswith(".lua") or not _safe(addon, rel):
         return []
     args = [*proc.luacheck_argv(), "-", "--filename", rel, "--formatter", "plain", "--codes", "--ranges"]
-    if not os.path.isfile(addon.path(".luacheckrc")):
-        args += ["--no-config", "--only", "0"]
+    builtin = not os.path.isfile(addon.path(".luacheckrc"))
+    if builtin:   # GoblinAddons inbyggda felkoll med WoW:s globaler (wowcheck.py), annars bara syntaxfel
+        args += wowcheck.args_for(addon)
     try:
         r = subprocess.run(args, cwd=addon.workdir, input=text.encode("utf-8"), capture_output=True, timeout=20,
                            **proc.no_window())
@@ -379,6 +380,10 @@ def lint(addon, rel, text):
         m = LINT_RE.search(row)
         if not m:
             continue
+        if builtin and m.group(4) + m.group(5) == "W113":
+            name = re.search(r"'(\w+)'", m.group(6))
+            if name and wowcheck.guarded(name.group(1), text):
+                continue
         out.append({"line": int(m.group(1)), "col": int(m.group(2)), "endCol": int(m.group(3)) + 1,
                     "severity": "error" if m.group(4) == "E" else "warning", "code": m.group(4) + m.group(5),
                     "message": m.group(6), "source": "luacheck"})

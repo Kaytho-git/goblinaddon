@@ -61,10 +61,10 @@ Window {
     // Popuperna: push | release | recent | history | newaddon | patch | settings (files/commits/recent = flikar)
     function action(what) {
         const n = win.current ? win.current.name : "";
-        if (what === "push" || what === "release" || what === "dropunreleased" || what === "curseforge")
+        if (what === "push" || what === "release" || what === "dropunreleased" || what === "curseforge" || what === "zip")
             planPop.show(what, n);
-        else if (what === "newaddon")
-            planPop.show("newaddon", "");
+        else if (what === "newaddon" || what === "adopt")
+            planPop.show(what, "");
         else if (what === "recent")
             addonPage.tab = "diff";
         else if (what === "commits")
@@ -91,6 +91,8 @@ Window {
         }
         else if (what === "history")
             historyPop.show(n);
+        else if (what === "lint")
+            lintPop.show(n);
         else if (what === "patch")
             patchPop.show();
         else if (what === "collapse")
@@ -189,6 +191,14 @@ Window {
     }
     HistoryPop {
         id: historyPop
+    }
+    LintPop {
+        id: lintPop
+        onOpenAt: (path, line) => { addonPage.tab = "files"; addonPage.openFile(path, line); }
+        onAsk: {
+            backend.lintAsk(lintPop.name);
+            if (addonPage.canSideChat) addonPage.showSideChat(); else addonPage.tab = "chat";
+        }
     }
     PatchPop {
         id: patchPop

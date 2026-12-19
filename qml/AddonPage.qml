@@ -81,10 +81,20 @@ Item {
             id: headBtns
             anchors { right: parent.right; verticalCenter: bigIcon.verticalCenter }
             spacing: 6
+            Btn {   // uppladdningen på GitHub misslyckades: loggen (package.build_status)
+                visible: !!(page.addon && page.addon.build && page.addon.build.state === "failed")
+                text: qsTr("Upload log")
+                onClicked: backend.openUrl(page.addon.build.url)
+            }
+            Btn {   // det spelarna får, som zip (package.zip_plan)
+                visible: !!(page.addon && page.addon.loaded)
+                text: qsTr("Zip …")
+                onClicked: page.action("zip")
+            }
             Btn {
                 visible: !!(page.addon && page.addon.luacheck)
-                text: "luacheck"
-                onClicked: backend.chatAdd(page.name, "info", "luacheck:\n" + page.addon.luacheckText)
+                text: "luacheck " + page.addon.luacheck
+                onClicked: page.action("lint")
             }
             Btn {
                 readonly property bool local: !!(page.addon && page.addon.loaded && !page.addon.repo)
@@ -152,6 +162,24 @@ Item {
                                 onClicked: page.action("dropunreleased")
                             }
                         }
+                    }
+                }
+                // tillägg: originalet har uppdaterats (basedon.py) – kolla med AI:n eller markera som kollat
+                Row {
+                    visible: !!(page.addon && page.addon.base && page.addon.base.changed)
+                    x: 17
+                    spacing: 8
+                    topPadding: 4
+                    Btn {
+                        visible: !page.coding || backend.aiConnected
+                        primary: true
+                        enabledState: !page.running
+                        text: qsTr("Ask %1 to check it").arg(backend.aiName)
+                        onClicked: { backend.baseCheck(page.name); if (page.canSideChat) page.showSideChat(); else page.tab = "chat"; }
+                    }
+                    Btn {
+                        text: qsTr("Mark as checked")
+                        onClicked: backend.baseSeen(page.name)
                     }
                 }
                 // felen från spelet: de tre senaste, och vad man kan göra
