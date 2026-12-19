@@ -1,0 +1,1 @@
+monaco-editor 0.58.0 (npm, min/vs). Borttaget: assets/{ts,css,html,json}.worker-*.js (de små vs/*.worker-*.js måste finnas kvar, editor.main kräver dem) och nls/lang. Hämta om: se docs/anteckningar.md, Editorn.

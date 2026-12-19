@@ -1,0 +1,101 @@
+"""release.py: versionen och Släpp-planen (torrkörd, inget körs)."""
+import os
+import subprocess
+
+import pytest
+
+from conftest import git, write
+from gcpanel import registry, release
+
+
+@pytest.mark.parametrize("old,part,new", [("1.2.3", "patch", "1.2.4"), ("1.2.3", "minor", "1.3.0"),
+                                          ("1.2.3", "major", "2.0.0"), ("v1.2", "patch", "1.2.1"),
+                                          (None, "patch", "0.0.1")])
+def test_bump(old, part, new):
+    assert release.bump(old, part) == new
+
+
+@pytest.fixture
+def released_addon(tmp_path):
+    """Addon med release-workflow, taggen v1.0.0 och en bar 'origin' (ingen GitHub)."""
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "--bare", "-q", str(origin)], check=True)
+    work = str(tmp_path / "Rel")
+    write(os.path.join(work, "Rel.toc"), "## Interface: 110207\n## Version: 1.0.0\n\nRel.lua\n")
+    write(os.path.join(work, "Rel.lua"), "-- v1\n")
+    write(os.path.join(work, "CHANGELOG.md"), "## 1.0.0\n\n- First\n")
+    git(work, "init", "-q", "-b", "main")
+    git(work, "add", "-A")
+    git(work, "commit", "-q", "-m", "First")
+    git(work, "tag", "v1.0.0")
+    git(work, "remote", "add", "origin", str(origin))
+    git(work, "push", "-q", "origin", "main")
+    with open(os.path.join(work, "Rel.lua"), "a") as f:
+        f.write("-- v2\n")
+    git(work, "commit", "-qam", "Second")
+    return registry.Addon(name="Rel", repo="me/Rel", workdir=work, gitdir=None, branch="main",
+                          toc=["Rel.toc"], tag_prefix="v", version_in_toc=True,
+                          changelogs=[{"file": "CHANGELOG.md", "style": "md-plain"}], release=True)
+
+
+def test_release_plan(released_addon):
+    a = released_addon
+    head = git(a.workdir, "rev-parse", "HEAD")
+    p = release.release_plan(a, "minor", [("added", "Thing")], date="2026-12-19")
+    assert p.ok, p.blockers
+    assert p.files["Rel.toc"][1].startswith("## Interface: 110207\n## Version: 1.1.0\n")
+    assert p.files["CHANGELOG.md"][1].startswith("## 1.1.0\n\n- Thing\n")
+    argvs = [argv for _, argv in p.commands]
+    assert argvs[-1][-3:] == ["push", "origin", "v1.1.0"]
+    assert any(argv[-2:] == ["tag", "v1.1.0"] for argv in argvs)
+    # torrkörning: inget har ändrats
+    assert git(a.workdir, "rev-parse", "HEAD") == head
+    assert git(a.workdir, "tag") == "v1.0.0"
+    assert "## Version: 1.0.0" in open(a.path("Rel.toc")).read()
+
+
+def test_release_plan_blockers(released_addon):
+    a = released_addon
+    git(a.workdir, "tag", "v1.0.1")
+    p = release.release_plan(a, "patch", [])
+    assert any("v1.0.1" in b for b in p.blockers)
+    assert any("changelog" in w for w in p.warnings)
+
+
+def test_no_release_workflow(released_addon):
+    released_addon.release = False
+    assert not release.release_plan(released_addon, "patch", []).ok
+
+
+def test_push_plan(released_addon):
+    p = release.push_plan(released_addon)
+    assert p.ok
+    assert any("Second" in n for n in p.notes)
+    release.execute(p, released_addon)
+    assert not release.push_plan(released_addon).ok   # inget kvar att pusha
+
+
+# ── Python-steg i en plan ──
+def test_step_append_line(tmp_path):
+    f = str(tmp_path / "info" / "exclude")
+    release.step_append_line(f, "a.txt")()                # filen och mappen finns inte än
+    assert open(f).read() == "a.txt\n"
+    release.step_append_line(f, "a.txt")()                # redan där: ingen dubblett
+    assert open(f).read() == "a.txt\n"
+    with open(f, "a") as fh:
+        fh.write("# utan radslut")
+    release.step_append_line(f, "b.txt")()
+    assert open(f).read() == "a.txt\n# utan radslut\nb.txt\n"
+
+
+def test_python_step_error_stops_plan(tmp_path):
+    def broken():
+        raise OSError("disk full")
+    p = release.Plan("Test")
+    p.commands = [("Broken step", broken), ("Never run", ["git", "--version"])]
+    a = registry.Addon(name="X", repo="", workdir=str(tmp_path), gitdir=None, branch="main", toc=[],
+                       tag_prefix=None, version_in_toc=True)
+    with pytest.raises(release.StepError) as e:
+        release.execute(p, a)
+    assert "✗ Broken step" in str(e.value) and "disk full" in str(e.value)
+    assert "Never run" not in str(e.value)

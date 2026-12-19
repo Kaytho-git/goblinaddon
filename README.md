@@ -1,0 +1,127 @@
+<p align="center">
+  <img src="icons/goblinaddon.png" width="96" alt="GoblinAddon icon">
+</p>
+
+<h1 align="center">GoblinAddon</h1>
+
+<p align="center">
+  One window for your own World of Warcraft addons – build them with AI or code them yourself,<br>
+  keep them up to date with every patch and release them to CurseForge.
+</p>
+
+<p align="center">
+  <a href="../../releases/latest"><b>Download</b></a> ·
+  Windows · macOS · Linux
+</p>
+
+![GoblinAddon overview](.github/screenshots/overview.png)
+
+## Features
+
+**Create with AI**
+- Chat with an AI right inside each addon's folder: Claude, ChatGPT (Codex) or Gemini – pick model and effort per chat.
+- The AI follows the addon's own rules (`AGENTS.md` / `CLAUDE.md`) and can never commit, tag or push. Every change waits for you.
+- Lua errors from the game (BugSack) go straight to the chat: "find the cause and fix it".
+
+**Code yourself**
+- Built-in editor (Monaco, the editor from VS Code) with WoW API completion, hover and Ctrl+click to your own functions.
+- Errors on the lines as you type: bundled luacheck plus calls to API functions that no longer exist in the game.
+- The Files tab shows what the toc and XML load, what is missing and what is never loaded. Search and replace across all files, or open in your favourite editor.
+
+**Patch day**
+- Notices a new game build and checks every addon against the new API: removed functions, old names, and plain functions that are now namespaced.
+- An AI report on what changed and how it affects your addons, and the toc Interface number bumped in one click.
+
+**Release**
+- Push and Release show exactly what will happen before anything runs: version bump, changelog entry (with an AI draft), commit, tag and push.
+- A tag starts the addon's own release workflow and uploads to CurseForge. A built-in guide sets that up once: paste the CurseForge project ID and API token, and GoblinAddon adds the workflow and stores the token as a secret in your GitHub repo.
+- New addon: folder, toc, Lua, short AI rules (`AGENTS.md`) with the details in `docs/notes.md`, git and a private GitHub repo in one step. Import your existing addons from GitHub.
+- Back to an older version from *Commits*: the files become as they were, nothing is rewritten – you save it like any change.
+- Remove an addon from the list (right-click) – and, if you choose, its folder and history. Also shown before anything is done; your GitHub repo is never touched.
+
+**Everywhere**
+- The same app on Windows, macOS and Linux, in English or Swedish, with class colours as accent.
+- Updates itself: see what's new and update from inside the app.
+
+| | |
+|---|---|
+| ![Editor](.github/screenshots/editor.png) | ![New addon](.github/screenshots/newaddon.png) |
+| **Code yourself** – the editor with WoW API help and errors on the lines | **New addon** – everything is shown before it is done |
+
+## Install
+
+Download the zip for your system from the [latest release](../../releases/latest) – the release page has step-by-step instructions for each system.
+
+- **Windows:** unzip and start `GoblinAddon.exe`.
+- **macOS** (Apple silicon): unzip and drag `GoblinAddon.app` to Applications. The app isn't signed by Apple, so the first time use *System Settings → Privacy & Security → Open Anyway*.
+- **Linux:** `tar xzf GoblinAddon-linux.tar.gz` and start `GoblinAddon/GoblinAddon`.
+
+On first start a short guide asks for your WoW folder and work folder, and checks that `git`, `gh` (GitHub CLI) and an AI CLI (`claude`, `codex` or `gemini`) are signed in.
+
+## Connect your AI account
+
+GoblinAddon doesn't have an AI of its own. It runs the official command-line tool of the AI you choose, signed in with **your own account** (a subscription or API key you already have). You need at least one of them. Without one, *Code yourself* still works fully.
+
+| AI | Tool to install | Sign in |
+|---|---|---|
+| Claude | [Claude Code](https://docs.claude.com/en/docs/claude-code/setup) | `claude auth login` |
+| ChatGPT | [Codex CLI](https://developers.openai.com/codex/cli) | `codex login` |
+| Gemini | [Antigravity CLI](https://antigravity.google/docs/cli/) | `agy login` |
+
+1. Install the tool for your AI (links above).
+2. Start GoblinAddon. The first-start guide (you can open it again from *Settings*) shows which tools are found and offers a **Sign in** button that opens a terminal with the command above.
+3. Sign in in the browser window that opens, and come back. The guide checks until it sees you're signed in.
+4. Choose the AI, model and effort above the chat. You can switch at any time.
+
+## GitHub – or only on your computer
+
+GoblinAddon always keeps a version history of your addons with **git** ([download](https://git-scm.com/downloads) – already installed on most Macs and Linux). GitHub is optional. The guide asks which one you want, and you can change your mind later.
+
+**With GitHub** each addon gets its own **private** repository: a backup in the cloud, and what CurseForge uploads need.
+
+1. Install [GitHub CLI](https://cli.github.com) (`gh`) and create a free [GitHub account](https://github.com/signup) if you don't have one.
+2. In the guide, choose **Use GitHub** and press **Sign in**. A terminal opens with `gh auth login`:
+   - *Where do you use GitHub?* → **GitHub.com**
+   - *Preferred protocol?* → **HTTPS**
+   - *Authenticate Git with your GitHub credentials?* → **Yes**
+   - *How would you like to authenticate?* → **Login with a web browser**. Copy the one-time code, press Enter and paste the code in the browser.
+3. Back in GoblinAddon the guide sees that you're signed in. Now **Push** sends your changes to GitHub, **Release** tags a version for CurseForge, **New addon** creates the private repo, and **Import** fetches the addons you already have on GitHub.
+
+**Only on your computer** – choose **Skip – only on this computer** in the guide. Nothing goes to GitHub:
+- The button **Push** becomes **Save version**: your changes are saved as a version with git on your computer, and you see every version under *Commits*.
+- New addons are created with git only, without a repository on GitHub.
+- Release to CurseForge and Import from GitHub need GitHub. Everything else works the same: the AI chat, the editor, the patch check and the toc update.
+- Remember to back up your work folder yourself, since there is no copy in the cloud.
+
+You can connect GitHub later from *Settings*. The choice applies to new addons. Existing addons keep what they have.
+
+## Privacy
+
+**Nothing is sent to the developer of GoblinAddon.** There is no account, no telemetry, no analytics and no server of ours.
+
+- Your addons, chats, settings and logins stay on your own computer.
+- When you chat, your messages and the addon's files go **directly from your computer to the AI you chose**, through its own tool and under your own account and that provider's terms. That's the only AI traffic there is, and only when you use it.
+- Push and Release go to **your own** GitHub repositories with your own `gh` login.
+- The only other things GoblinAddon downloads are public files: the WoW API lists from GitHub ([Ketho/BlizzardInterfaceResources](https://github.com/Ketho/BlizzardInterfaceResources), [Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source)) and the check for a new version of GoblinAddon on GitHub's releases page.
+
+### From source
+
+```sh
+pip install -r requirements.txt   # PySide6, lupa
+./goblinaddon.py
+```
+
+Tests: `pip install pytest && python3 -m pytest tests/`
+
+## How it works
+
+GoblinAddon changes your addons only through git and its own plans: every action is worked out first, shown to you, and then done exactly as shown. Your files, settings and AI logins stay on your own computer.
+
+Built with Python 3 and PySide6/QML. Bundled: [luacheck](https://github.com/lunarmodules/luacheck) and [argparse](https://github.com/mpeterv/argparse) (MIT), [Monaco Editor](https://github.com/microsoft/monaco-editor) (MIT), the fonts [IBM Plex](https://github.com/IBM/plex) and [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) (SIL Open Font License).
+
+## License
+
+[MIT](LICENSE). The bundled luacheck, argparse and Monaco Editor (MIT) and fonts (SIL Open Font License) keep their own licenses, included next to them.
+
+GoblinAddon is not affiliated with or endorsed by Blizzard Entertainment. World of Warcraft is a trademark of Blizzard Entertainment, Inc.
+

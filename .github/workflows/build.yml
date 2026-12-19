@@ -1,0 +1,123 @@
+# Bygger GoblinAddon som färdigt program för Linux, Windows och Mac (goblinaddon.spec, PyInstaller).
+# Varje system bygger sin egen version – PyInstaller kan inte bygga för ett annat system.
+# Körs: för hand (Actions → Bygg programmet → Run workflow), när receptet ändras, och vid en tagg app-v* (då blir
+# de tre filerna en GitHub-release). Taggarna app-v* har inget med addonsens CurseForge-taggar att göra.
+name: Bygg programmet
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    tags: ["app-v*"]
+    paths: ["goblinaddon.spec", ".github/workflows/build.yml"]   # gäller grenarna – en tagg bygger alltid
+
+permissions:
+  contents: write   # bara för releasen vid en app-v*-tagg
+
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0   # PySide6 laddas i testerna
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest tests/ -q
+
+  build:
+    needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux }      # äldre Ubuntu = går på fler Linux-versioner (glibc 2.35)
+          - { os: windows-latest, name: windows }
+          - { os: macos-latest, name: mac }        # Apple-chip (M1 och senare)
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Linux-biblioteken som Qt behöver för att starta (bara för provet)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0 libnss3 libxcomposite1
+             libxdamage1 libxrandr2 libxtst6 libxkbfile1 libasound2 libfontconfig1 libdbus-1-3
+      - run: pip install -r requirements.txt pyinstaller pillow
+      - name: Versionen i programmet (gcpanel/version.txt – update.py jämför med releaserna)
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/app-v* ]]; then v="$GITHUB_REF_NAME"; else v="dev-${GITHUB_SHA::7}"; fi
+          echo "$v" > gcpanel/version.txt; echo "Version: $v"
+      - run: pyinstaller --noconfirm goblinaddon.spec
+
+      - name: Programmets sökväg
+        run: |
+          case "${{ matrix.name }}" in
+            linux)   echo "APP=dist/GoblinAddon/GoblinAddon" >> "$GITHUB_ENV" ;;
+            windows) echo "APP=dist/GoblinAddon/GoblinAddon.exe" >> "$GITHUB_ENV" ;;
+            mac)     echo "APP=dist/GoblinAddon.app/Contents/MacOS/GoblinAddon" >> "$GITHUB_ENV" ;;
+          esac
+
+      # ── Prov: luacheck som följer med, och fönstret startar (guiden, som ny användare) ──
+      - name: Prov – luacheck i programmet
+        run: |
+          "$APP" --luacheck --version | tee out.txt
+          grep -q "Luacheck: 1.2.0" out.txt
+          printf 'local x = 1\nprint(y)\n' | "$APP" --luacheck - --formatter plain --codes | tee out.txt || true
+          grep -q "W211" out.txt && grep -q "W113" out.txt
+      - name: Prov – fönstret startar (provbild)
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QTWEBENGINE_CHROMIUM_FLAGS: --no-sandbox
+          GOBLINADDON_SHOT: ${{ github.workspace }}/prov-${{ matrix.name }}.png
+          GOBLINADDON_SHOT_MS: "8000"
+          GOBLINADDON_STATE: ${{ github.workspace }}/prov-state
+          GOBLINADDON_LANG: sv
+        run: |
+          python -c "import os, subprocess; subprocess.run([os.environ['APP']], timeout=120)" || true   # Mac har ingen timeout
+          test -s "$GOBLINADDON_SHOT"
+          python -c "import os; from PIL import Image; im=Image.open(os.environ['GOBLINADDON_SHOT']).convert('RGB'); n=len(set(im.getdata())); print(n,'färger'); assert n>200, 'tom bild'"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: provbild-${{ matrix.name }}
+          path: prov-${{ matrix.name }}.png
+
+      # ── Packa ──
+      - name: Packa
+        run: |
+          case "${{ matrix.name }}" in
+            linux)   PKG=GoblinAddon-linux.tar.gz; tar -C dist -czf "$PKG" GoblinAddon ;;
+            windows) PKG=GoblinAddon-windows.zip; (cd dist && 7z a -tzip "../$PKG" GoblinAddon >/dev/null) ;;
+            mac)     PKG=GoblinAddon-mac.zip; ditto -c -k --keepParent dist/GoblinAddon.app "$PKG" ;;
+          esac
+          ls -la "$PKG"
+          echo "PKG=$PKG" >> "$GITHUB_ENV"   # gäller först i nästa steg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GoblinAddon-${{ matrix.name }}
+          path: ${{ env.PKG }}
+          compression-level: 0   # redan packat
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/app-v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }   # hela historiken: commits sedan förra app-v-taggen
+      - name: Vad som är nytt (commit-rubrikerna sedan förra releasen – visas i programmets uppdateringsruta)
+        run: |
+          prev=$(git describe --tags --abbrev=0 --match 'app-v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
+          { echo "## Nytt"
+            if [ -n "$prev" ]; then git log --no-merges --format='- %s' "$prev..$GITHUB_REF_NAME"
+            else echo "- Första versionen av GoblinAddon som färdigt program för Linux, Windows och Mac."; fi
+            echo
+            cat .github/release-install.md   # installationen och varningen första gången (osignerat)
+          } > notes.md
+          cat notes.md
+      - uses: actions/download-artifact@v4
+        with: { pattern: "GoblinAddon-*", merge-multiple: true }
+      - env: { GH_TOKEN: "${{ github.token }}" }
+        run: gh release create "${{ github.ref_name }}" GoblinAddon-* --repo "${{ github.repository }}" --title "GoblinAddon ${{ github.ref_name }}" --notes-file notes.md

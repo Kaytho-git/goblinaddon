@@ -1,0 +1,16 @@
+module Goblin
+FlatButton 1.0 FlatButton.qml
+CheckSquare 1.0 CheckSquare.qml
+FlatField 1.0 FlatField.qml
+FlatScrollBar 1.0 FlatScrollBar.qml
+Frame 1.0 Frame.qml
+Light 1.0 Light.qml
+Glide 1.0 Glide.qml
+FadeText 1.0 FadeText.qml
+FastWheel 1.0 FastWheel.qml
+SectionTitle 1.0 SectionTitle.qml
+Note 1.0 Note.qml
+Zoom 1.0 Zoom.qml
+singleton Type 1.0 Type.qml
+Ring 1.0 Ring.qml
+V2Button 1.0 V2Button.qml

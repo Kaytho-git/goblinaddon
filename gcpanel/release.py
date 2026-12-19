@@ -1,0 +1,298 @@
+"""Planer som först visas och sedan körs: släpp (tagg → CurseForge), push och toc-höjning.
+
+En plan räknas ut utan att något ändras. `describe()` ger texten som visas för
+användaren; `execute()` gör exakt det som står där.
+"""
+import datetime
+import difflib
+import os
+import re
+import subprocess
+from dataclasses import dataclass, field
+
+from . import changelog, gitinfo, proc, toc
+from .i18n import t as tr
+
+
+@dataclass
+class Plan:
+    title: str
+    files: dict = field(default_factory=dict)    # relativ sökväg -> (gammal text, ny text)
+    commit_files: list = field(default_factory=list)  # redan ändrade filer som följer med
+    first: list = field(default_factory=list)     # (förklaring, argv) som körs innan filerna skrivs
+    commands: list = field(default_factory=list)  # (förklaring, argv) – eller en Python-funktion (step_*)
+    blockers: list = field(default_factory=list)
+    warnings: list = field(default_factory=list)
+    notes: list = field(default_factory=list)
+
+    @property
+    def ok(self):
+        return not self.blockers
+
+
+def bump(version, part="patch"):
+    nums = [int(x) for x in re.findall(r"\d+", version or "0.0.0")]
+    nums = (nums + [0, 0, 0])[:3]
+    i = {"major": 0, "minor": 1, "patch": 2}[part]
+    nums[i] += 1
+    for j in range(i + 1, 3):
+        nums[j] = 0
+    return ".".join(str(n) for n in nums)
+
+
+def _git(addon, *args):
+    return [*gitinfo.GIT, "-C", addon.workdir, *args]
+
+
+# ------------------------------------------------------------------ släpp
+def release_plan(addon, part, entries, date=None):
+    date = date or datetime.date.today().isoformat()
+    p = Plan(tr("Release {name} to CurseForge", name=addon.name))
+    if not addon.release:
+        p.blockers.append(tr("The addon has no release workflow – push only."))
+        return p
+    old = gitinfo.current_version(addon)
+    new = bump(old, part)
+    tag = f"{addon.tag_prefix or ''}{new}"
+    p.notes.append(tr("Version {old} → {new}, tag {tag}", old=old, new=new, tag=tag))
+
+    if gitinfo.current_branch(addon) != addon.branch:
+        p.blockers.append(tr("Not on {branch}.", branch=addon.branch))
+    if gitinfo.tag_exists(addon, tag):
+        p.blockers.append(tr("The tag {tag} already exists.", tag=tag))
+    if gitinfo.behind(addon):
+        p.blockers.append(tr("origin/{branch} has commits that are not here – fetch them first.", branch=addon.branch))
+    last = gitinfo.last_tag(addon)
+    since = gitinfo.commits_since(addon, last)
+    tracked, untracked = gitinfo.dirty(addon)
+    if not since and not tracked:
+        p.warnings.append(tr("No commits since {last} – the release will be the same as the last one.", last=last))
+    if untracked:
+        p.warnings.append(tr("{n} untracked files are NOT included: ", n=len(untracked)) + ", ".join(untracked[:8])
+                          + (" …" if len(untracked) > 8 else ""))
+
+    # filerna som ändras
+    def change(rel, fn):
+        path = addon.path(rel)
+        old_text = p.files[rel][1] if rel in p.files else toc.read(path)
+        try:
+            new_text = fn(old_text)
+        except (ValueError, KeyError) as e:
+            p.blockers.append(f"{rel}: {e}")
+            return
+        if new_text != old_text:
+            p.files[rel] = (p.files[rel][0] if rel in p.files else old_text, new_text)
+
+    if addon.version_in_toc:
+        for t in addon.toc:
+            change(t, lambda s: toc.set_version(s, new) if not (toc.parse_version(s) or "").startswith("@") else s)
+    for vf in addon.version_files:
+        rx = re.compile(vf["pattern"])
+
+        def repl(s, rx=rx, rel=vf["file"]):
+            m = rx.search(s)
+            if not m:
+                raise ValueError(tr("cannot find the version ({pattern})", pattern=rx.pattern))
+            return s[:m.start(1)] + new + s[m.end(1):]
+        change(vf["file"], repl)
+    if entries:
+        for cl in addon.changelogs:
+            change(cl["file"], lambda s, st=cl["style"]: changelog.apply(st, s, new, date, entries))
+    elif addon.changelogs:
+        p.warnings.append(tr("No changelog text – the changelog files are left untouched."))
+
+    p.commit_files = [f for f in tracked if f not in p.files]
+    if p.commit_files:
+        p.warnings.append(tr("Files already changed are included in the commit (see the list)."))
+    # filer som git ignorerar (t.ex. en changelog som bara ligger lokalt): skrivs, men kommer inte med i commiten
+    local = gitinfo.ignored(addon, list(p.files))
+    for rel in local:
+        p.notes.append(tr("{file} is ignored by git – it is updated here only, not in the commit.", file=rel))
+    add = [f for f in p.files if f not in local] + p.commit_files
+
+    msg = addon.release_commit.format(version=new, tag=tag)
+    if add:
+        p.commands.append((tr("Add the files to the commit"), _git(addon, "add", "--", *add)))
+        p.commands.append((f"Commit: {msg}", _git(addon, "commit", "-m", msg)))
+    if last and gitinfo.tag_annotated(addon, last):
+        p.commands.append((tr("Tag {tag} (annotated, like the last one)", tag=tag), _git(addon, "tag", "-a", tag, "-m", f"Version {new}")))
+    else:
+        p.commands.append((tr("Tag {tag}", tag=tag), _git(addon, "tag", tag)))
+    p.commands.append((tr("Push {branch}", branch=addon.branch), _git(addon, "push", "origin", addon.branch)))
+    p.commands.append((tr("Push the tag {tag} → the GitHub workflow uploads to CurseForge", tag=tag),
+                       _git(addon, "push", "origin", tag)))
+    return p
+
+
+# ------------------------------------------------------------------ push
+def save_plan(addon, commit_message):
+    """Addon utan GitHub: "Spara version" = en commit på datorn, ingen push."""
+    p = Plan(tr("Save a version of {name}", name=addon.name))
+    tracked, untracked = gitinfo.dirty(addon)
+    files = tracked + untracked
+    if not files:
+        p.blockers.append(tr("Nothing to save – no changed files."))
+    if not commit_message:
+        p.blockers.append(tr("Write what changed."))
+    if p.blockers:
+        return p
+    p.commit_files = files
+    p.commands.append((tr("Add the changed and new files to the version"), _git(addon, "add", "-A")))
+    p.commands.append((tr("Save: {message}", message=commit_message), _git(addon, "commit", "-m", commit_message)))
+    p.notes.append(tr("Saved only on this computer (no GitHub)."))
+    return p
+
+
+def push_plan(addon, commit_message=None):
+    if not addon.repo:
+        return save_plan(addon, commit_message)
+    p = Plan(tr("Push {name} ({branch})", name=addon.name, branch=addon.branch))
+    if gitinfo.current_branch(addon) != addon.branch:
+        p.blockers.append(tr("Not on {branch}.", branch=addon.branch))
+    if gitinfo.behind(addon):
+        p.blockers.append(tr("origin/{branch} has commits that are not here – fetch them first.", branch=addon.branch))
+    tracked, untracked = gitinfo.dirty(addon)
+    ahead = gitinfo.unpushed(addon)
+    # Chatten committar aldrig själv: ändrade och nya filer (utom .gitignore) följer med här, listade i planen.
+    files = tracked + untracked
+    if files and commit_message:
+        p.commit_files = files
+        p.commands.append((tr("Add the changed and new files to a commit"), _git(addon, "add", "--", *files)))
+        p.commands.append((f"Commit: {commit_message}", _git(addon, "commit", "-m", commit_message)))
+    elif files:
+        p.warnings.append(tr("{n} changed files are not committed and are not included.", n=len(files)))
+    for h, s in ahead:
+        p.notes.append(f"{h}  {s}")
+    if not ahead and not p.commit_files:
+        p.blockers.append(tr("Nothing to push."))
+    p.commands.append((tr("Push {branch} to origin", branch=addon.branch), _git(addon, "push", "origin", addon.branch)))
+    return p
+
+
+# ------------------------------------------------------------------ toc
+def toc_plan(addons, interface):
+    """En plan per addon (bara de som behöver höjas)."""
+    plans = []
+    for a in addons:
+        p = Plan(tr("toc {interface} in {name}", interface=interface, name=a.name))
+        for tf in a.toc:
+            try:
+                s = toc.read(a.path(tf))
+            except OSError as e:
+                p.blockers.append(f"{tf}: {e}")
+                continue
+            n = toc.bump_interface(s, interface)
+            if n is not None:
+                p.files[tf] = (s, n)
+        if p.files or p.blockers:
+            plans.append((a, p))
+    return plans
+
+
+# ------------------------------------------------------------------ visa/köra
+def describe(p, addon=None):
+    out = [p.title, "=" * len(p.title)]
+    for n in p.notes:
+        out.append(n)
+    if p.blockers:
+        out += ["", tr("STOP:")] + [f"  ✗ {b}" for b in p.blockers]
+    if p.warnings:
+        out += ["", tr("Note:")] + [f"  ! {w}" for w in p.warnings]
+    if p.commit_files:
+        out += ["", tr("Files already changed that are included:")] + [f"  {f}" for f in p.commit_files]
+        if addon:
+            stat = gitinfo.out(addon, "diff", "--stat", "HEAD", "--", *p.commit_files)
+            if stat:
+                out += ["", stat]
+    if p.commands or p.first:
+        out += ["", tr("Steps, in order:")]
+        steps = [(d, argv) for d, argv in p.first]
+        if p.files:
+            steps.append((tr("Write {n} file(s) (the changes below)", n=len(p.files)), None))
+        steps += p.commands
+        for i, (d, argv) in enumerate(steps, 1 if p.first else (0 if p.files else 1)):
+            out.append(f"  {i}. {d}")
+            if argv is None or callable(argv):   # Python-steg: förklaringen räcker
+                continue
+            n = len(gitinfo.GIT) + 2
+            shown = ["git", *argv[n:]] if argv[:n - 2] == gitinfo.GIT else argv
+            out.append("       $ " + " ".join(_q(a) for a in shown))
+    for rel, (a, b) in p.files.items():
+        shown = os.path.basename(rel) if os.path.isabs(rel) else rel
+        out += ["", *difflib.unified_diff(a.splitlines(), b.splitlines(), f"a/{shown}", f"b/{shown}",
+                                          lineterm="", n=2)]
+    return "\n".join(out)
+
+
+def _q(s):
+    return f"'{s}'" if (" " in s or not s) else s
+
+
+def execute(p, addon):
+    """Skriver filerna och kör stegen; stannar vid första fel. Ger loggtext."""
+    if not p.ok:
+        raise RuntimeError(tr("The plan has stops: ") + "; ".join(p.blockers))
+    log = []
+    for rel, (a, b) in p.files.items():
+        path = addon.path(rel)
+        if _current(path) != a:
+            raise RuntimeError(tr("{file} has changed since the preview – redo it.", file=rel))
+
+    def run(steps):
+        for d, argv in steps:
+            if callable(argv):
+                try:
+                    argv()
+                except OSError as e:
+                    log.append(f"✗ {d}\n{e}")
+                    raise StepError("\n".join(log)) from e
+                log.append(f"✓ {d}")
+                continue
+            r = subprocess.run(proc.resolve(argv), capture_output=True, env=gitinfo.ENV, **proc.kwargs())
+            txt = (r.stdout + r.stderr).strip()
+            if r.returncode != 0:
+                log.append(f"✗ {d}\n{txt}")
+                raise StepError("\n".join(log))
+            log.append(f"✓ {d}" + (f"\n{txt}" if txt else ""))
+
+    run(p.first)
+    for rel, (_, b) in p.files.items():
+        path = addon.path(rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        toc.write(path, b)
+        log.append(tr("✓ wrote {file}", file=rel))
+    run(p.commands)
+    return "\n".join(log)
+
+
+def step_append_line(path, line):
+    """Ett Python-steg för en plan: lägger till raden sist i filen (om den inte redan finns där). Fungerar på
+    alla system, till skillnad från `sh -c 'printf … >> fil'`."""
+    def run():
+        try:
+            text = toc.read(path)
+        except FileNotFoundError:
+            text = ""
+        if line in text.splitlines():
+            return
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        toc.write(path, text + ("" if not text or text.endswith("\n") else "\n") + line + "\n")
+    return run
+
+
+def _current(path):
+    """Filens text, eller "" om den inte finns (en ny fil i planen har gammal text "")."""
+    try:
+        return toc.read(path)
+    except FileNotFoundError:
+        return ""
+
+
+def write_files(p, addon):
+    for rel, (_, b) in p.files.items():
+        toc.write(addon.path(rel), b)
+
+
+class StepError(RuntimeError):
+    pass
+

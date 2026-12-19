@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<!-- Editorn (Monaco, editor/monaco) i en WebEngineView (qml/EditorView.qml). QML anropar med runJavaScript:
+     gaShow({path, text, lang, original, line, readOnly}) – original = filen i senaste commit → diffvy inuti filen (den
+     nya sidan går att redigera); samma path igen = markör och rullning ligger kvar. gaValue() = texten, gaSaveText() =
+     texten att spara (mellanslag sist bort på ändrade rader), gaSaved() =
+     det som står nu är sparat. Tillbaka till QML via konsolen: "GA:save" (Ctrl+S), "GA:dirty:1|0", "GA:lint" (texten
+     behöver kontrolleras: när filen visas och en stund efter att man slutat skriva → QML hämtar gaLintData() och
+     svarar med gaMarks(lista, version)), "GA:marks:<fel>:<varningar>". gaNextProblem() = till nästa fel (som F8).
+     WoW:s API (gcpanel/wowapi.py editor_json): gaApi(data, texter) en gång → förslag (C_X., obj:, globala namn,
+     händelser i RegisterEvent("…"), ramtyper i CreateFrame("…")), hovring och parameterhjälp i Lua-filer.
+     AI i editorn: högerklick → Förklara / Låt AI rätta felet på raden (bara när ett fel finns där) / Fråga AI …
+     → "GA:ai:{kind, from, to, code, problems}" (markeringen, annars raden). Texterna: gaAiLabels({…}) från QML.
+     Addonens egen kod (gcpanel/symbols.py): gaSymbols(data) efter varje kontroll → förslag, hovring, parameterhjälp
+     och Ctrl+klick (F12) till där det står; i en annan fil → "GA:goto:{path, line}" (QML öppnar den), gaReveal(rad).
+     gaFind() = sökrutan (Ctrl+F). Ctrl+Shift+F → "GA:findall:<markering>" (sök i alla filer, fillistan). Inget nät: allt laddas från editor/monaco. -->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  /* typsnittet följer med programmet (fonts/, goblinaddon.py) – inte bara det som råkar vara installerat */
+  @font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url("../fonts/IBMPlexMono-Regular.ttf"); }
+  @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-style: italic; src: url("../fonts/IBMPlexMono-Italic.ttf"); }
+  @font-face { font-family: "IBM Plex Mono"; font-weight: 700; src: url("../fonts/IBMPlexMono-Bold.ttf"); }
+  html, body, #box { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0A0D13; }
+  /* den infogade diffvyn: originalets editor syns bara som en smal remsa till vänster (radnumren är avstängda) */
+  .monaco-diff-editor .editor.original { opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="box"></div>
+<script>var require = { paths: { vs: "monaco/vs" } };</script>
+<script src="monaco/vs/loader.js"></script>
+<script>
+var gaReady = false, gaPending = null, gaEditor = null, gaDiff = null, gaPath = "", gaSavedId = 0, gaDirty = false;
+var gaLintTimer = null;
+var gaBase = {};   // raderna som de stod när filen öppnades/sparades (mellanslag sist tas bara bort på andra rader)
+
+require(["vs/editor/editor.main"], function () {
+  // toc: ## Fält: värde, # kommentar, filrader
+  monaco.languages.register({ id: "toc" });
+  monaco.languages.setMonarchTokensProvider("toc", { tokenizer: { root: [
+    [/^##\s*[^:]+:/, "keyword"], [/^#.*$/, "comment"], [/\[[^\]]*\]/, "type"], [/.+/, "string"] ] } });
+  monaco.editor.defineTheme("goblin", {
+    base: "vs-dark", inherit: true,
+    rules: [
+      { token: "comment", foreground: "5E6B7E", fontStyle: "italic" },
+      { token: "keyword", foreground: "C792EA" },
+      { token: "string", foreground: "A5D6A7" },
+      { token: "number", foreground: "F2B880" },
+      { token: "identifier", foreground: "D9E0EA" },
+      { token: "delimiter", foreground: "8B98AD" },
+      { token: "type", foreground: "7FB6F5" },
+      { token: "tag", foreground: "7FB6F5" },
+      { token: "attribute.name", foreground: "C792EA" },
+      { token: "attribute.value", foreground: "A5D6A7" }
+    ],
+    colors: {
+      "editor.background": "#0A0D13",
+      "editor.foreground": "#D9E0EA",
+      "editorLineNumber.foreground": "#3A4456",
+      "editorLineNumber.activeForeground": "#8B98AD",
+      "editor.lineHighlightBackground": "#10151E",
+      "editor.lineHighlightBorder": "#00000000",
+      "editor.selectionBackground": "#26344D",
+      "editorIndentGuide.background1": "#151B26",
+      "editorGutter.background": "#0A0D13",
+      "editorError.foreground": "#F2777A",
+      "editorWarning.foreground": "#E3A64B",
+      "editorOverviewRuler.errorForeground": "#F2777AB0",
+      "editorOverviewRuler.warningForeground": "#E3A64B90",
+      "editorMarkerNavigation.background": "#10151E",
+      "editorMarkerNavigationError.background": "#F2777A",
+      "editorMarkerNavigationWarning.background": "#E3A64B",
+      "scrollbarSlider.background": "#222B3A80",
+      "scrollbarSlider.hoverBackground": "#4A556880",
+      "minimap.background": "#0A0D13",
+      "diffEditor.insertedTextBackground": "#2E7D4F33",
+      "diffEditor.removedTextBackground": "#A4262C33",
+      "diffEditor.insertedLineBackground": "#2E7D4F1F",
+      "diffEditor.removedLineBackground": "#A4262C1F"
+    }
+  });
+  apiRegister();
+  gaReady = true;
+  if (gaPending) gaShow(gaPending);
+});
+
+var OPTIONS = {
+  theme: "goblin", readOnly: false, automaticLayout: true,
+  fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, lineHeight: 20,
+  minimap: { enabled: true, renderCharacters: false, scale: 1 },
+  scrollBeyondLastLine: false, renderLineHighlight: "line", padding: { top: 8 },
+  smoothScrolling: true, contextmenu: true,
+  stickyScroll: { enabled: false }, guides: { indentation: true },
+  glyphMargin: false, lineNumbersMinChars: 4, lineDecorationsWidth: 12, folding: true, showFoldingControls: "mouseover"
+};
+
+function gaClear() {
+  if (gaEditor) { gaEditor.getModel() && gaEditor.getModel().dispose(); gaEditor.dispose(); gaEditor = null; }
+  if (gaDiff) {
+    var m = gaDiff.getModel();
+    gaDiff.dispose(); gaDiff = null;
+    if (m) { m.original.dispose(); m.modified.dispose(); }
+  }
+}
+
+// den editor man skriver i (i diffvyn den nya sidan)
+function gaCode() { return gaDiff ? gaDiff.getModifiedEditor() : gaEditor; }
+
+function gaSetDirty(v) {
+  if (v === gaDirty) return;
+  gaDirty = v;
+  console.log("GA:dirty:" + (v ? 1 : 0));
+}
+
+function gaWire(ed) {
+  var model = ed.getModel();
+  gaSavedId = model.getAlternativeVersionId();   // ångra tillbaka till det sparade = inte ändrad
+  gaSetDirty(false);
+  model.onDidChangeContent(function () {
+    gaSetDirty(model.getAlternativeVersionId() !== gaSavedId);
+    gaLintSoon(700);
+  });
+  ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function () { console.log("GA:save"); });
+  // sök i alla filer: markeringen (en rad), annars inget – QML lägger den i fillistans sökfält
+  ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, function () {
+    var sel = ed.getModel().getValueInRange(ed.getSelection());
+    console.log("GA:findall:" + (sel.indexOf("\n") < 0 ? sel : ""));
+  });
+  gaAiWire(ed);
+}
+
+// ── AI i editorn (högerklick) ──
+var AI_L = null;   // texterna (med AI:ns namn) från QML; null = inga menyval än
+
+function gaAiLabels(labels) {
+  AI_L = labels;
+  var ed = gaCode();
+  if (ed) gaAiWire(ed);   // nya texter (annat språk/annan AI): menyvalen läggs till på nytt
+}
+
+// raderna det gäller: markeringen, annars raden markören står på
+function gaAiRange(ed) {
+  var sel = ed.getSelection(), model = ed.getModel();
+  var from = sel.startLineNumber, to = sel.endLineNumber;
+  if (!sel.isEmpty() && sel.endColumn === 1 && to > from) to--;   // markering t.o.m. radslutet
+  var code = sel.isEmpty() ? model.getLineContent(from)
+           : model.getValueInRange(new monaco.Range(from, 1, to, model.getLineMaxColumn(to)));
+  var problems = monaco.editor.getModelMarkers({ resource: model.uri }).filter(function (m) {
+    return m.startLineNumber >= from && m.startLineNumber <= to;
+  }).map(function (m) { return "line " + m.startLineNumber + ": " + m.message + (m.source ? " (" + m.source + ")" : ""); });
+  return { from: from, to: to, code: code, problems: problems };
+}
+
+function gaAiSend(ed, kind) {
+  var d = gaAiRange(ed);
+  d.kind = kind;
+  console.log("GA:ai:" + JSON.stringify(d));
+}
+
+var gaAiActions = [];
+function gaAiWire(ed) {
+  gaAiActions.forEach(function (a) { a.dispose(); });
+  gaAiActions = [];
+  if (!AI_L) return;
+  var hasProblem = ed.createContextKey("goblinHasProblem", false);
+  function update() { hasProblem.set(gaAiRange(ed).problems.length > 0); }
+  gaAiActions.push(ed.onDidChangeCursorSelection(update));
+  gaAiActions.push(monaco.editor.onDidChangeMarkers(update));
+  update();
+  gaAiActions.push(ed.addAction({ id: "goblin.ai.explain", label: AI_L.explain, contextMenuGroupId: "0_goblin",
+                                  contextMenuOrder: 1, run: function () { gaAiSend(ed, "explain"); } }));
+  gaAiActions.push(ed.addAction({ id: "goblin.ai.fix", label: AI_L.fix, contextMenuGroupId: "0_goblin",
+                                  contextMenuOrder: 2, precondition: "goblinHasProblem",
+                                  run: function () { gaAiSend(ed, "fix"); } }));
+  gaAiActions.push(ed.addAction({ id: "goblin.ai.ask", label: AI_L.ask, contextMenuGroupId: "0_goblin",
+                                  contextMenuOrder: 3, run: function () { gaAiSend(ed, "ask"); } }));
+}
+
+// d = {path, text, lang, original (sträng eller null), line, readOnly}
+function gaShow(d) {
+  if (!gaReady) { gaPending = d; return; }
+  gaPending = null;
+  var keep = d.path && d.path === gaPath && gaCode() ? gaCode().saveViewState() : null;
+  var hadFocus = keep && gaCode().hasTextFocus();
+  gaClear();
+  gaPath = d.path || "";
+  if (!keep) SYM_NAMES = {};   // en annan fil: dess namn kommer med nästa gaSymbols
+  var box = document.getElementById("box");
+  var opts = Object.assign({}, OPTIONS, { readOnly: !!d.readOnly });
+  if (d.original !== null && d.original !== undefined) {
+    gaDiff = monaco.editor.createDiffEditor(box, Object.assign(opts, {
+      renderSideBySide: false, originalEditable: false, renderOverviewRuler: true,
+      hideUnchangedRegions: { enabled: false }, renderIndicators: true, renderMarginRevertIcon: false,
+      ignoreTrimWhitespace: false }));   // en rad som bara skiljer på mellanslag syns också
+    gaDiff.setModel({ original: monaco.editor.createModel(d.original, d.lang),
+                      modified: monaco.editor.createModel(d.text, d.lang) });
+    // bara en kolumn radnummer (filen nu): originalets marginal är den vänstra kolumnen i den infogade diffvyn
+    gaDiff.getOriginalEditor().updateOptions({ lineNumbers: "off", folding: false, lineDecorationsWidth: 0 });
+  } else {
+    gaEditor = monaco.editor.create(box, Object.assign(opts, { value: d.text, language: d.lang }));
+  }
+  var ed = gaCode();
+  gaWire(ed);
+  gaSetBase(d.text);
+  if (!keep) console.log("GA:marks:0:0");   // samma fil igen (efter sparning): antalet står kvar tills svaret kommer
+  gaLintSoon(0);
+  if (keep) {
+    ed.restoreViewState(keep);
+    if (hadFocus) ed.focus();
+  } else if (d.line) {
+    ed.revealLineInCenter(d.line); ed.setPosition({ lineNumber: d.line, column: 1 });
+  }
+}
+
+function gaValue() { var ed = gaCode(); return ed ? ed.getModel().getValue() : null; }
+
+function gaSetBase(text) {
+  gaBase = {};
+  text.split(/\r?\n/).forEach(function (l) { gaBase[l] = true; });
+}
+
+// texten att spara: mellanslag/tabbar sist tas bort på rader man själv ändrat (rader som inte stod så när filen
+// öppnades/sparades) – resten av filen rörs inte. Som en vanlig ändring (Ctrl+Z ångrar). Inte i Markdown (två
+// mellanslag sist = radbrytning).
+function gaSaveText() {
+  var ed = gaCode();
+  if (!ed) return null;
+  var model = ed.getModel();
+  if (model.getLanguageId() !== "markdown") {
+    var edits = [];
+    for (var n = 1; n <= model.getLineCount(); n++) {
+      var line = model.getLineContent(n);
+      if (!/[ \t]$/.test(line) || gaBase[line]) continue;
+      var keep = line.replace(/[ \t]+$/, "").length;
+      edits.push({ range: new monaco.Range(n, keep + 1, n, line.length + 1), text: "" });
+    }
+    if (edits.length) {
+      ed.pushUndoStop();
+      ed.executeEdits("goblin-trim", edits);
+      ed.pushUndoStop();
+    }
+  }
+  return model.getValue();
+}
+
+// det som står nu är sparat (efter GA:save → QML sparade det)
+function gaSaved() {
+  var ed = gaCode();
+  if (!ed) return;
+  gaSavedId = ed.getModel().getAlternativeVersionId();
+  gaSetBase(ed.getModel().getValue());
+  gaSetDirty(false);
+}
+
+// felen på raderna (luacheck, BugSack)
+function gaLintSoon(ms) {
+  if (gaLintTimer) clearTimeout(gaLintTimer);
+  gaLintTimer = setTimeout(function () { gaLintTimer = null; console.log("GA:lint"); }, ms || 0);
+}
+
+function gaLintData() { var ed = gaCode(); return ed ? { text: ed.getModel().getValue(), v: ed.getModel().getVersionId() } : null; }
+
+// list = [{line, col, endCol (0 = radens slut), severity, code, message, source}]; svar på en äldre text släpps
+function gaMarks(list, version) {
+  var ed = gaCode();
+  if (!ed) return;
+  var model = ed.getModel();
+  if (version !== model.getVersionId()) return;
+  var n = model.getLineCount(), errors = 0, warnings = 0;
+  var marks = list.filter(function (p) { return p.line >= 1 && p.line <= n; }).map(function (p) {
+    var max = model.getLineMaxColumn(p.line);
+    var start = Math.min(Math.max(1, p.col || 1), max);
+    if (p.severity === "error") errors++; else warnings++;
+    return { startLineNumber: p.line, startColumn: start, endLineNumber: p.line,
+             endColumn: p.endCol ? Math.min(Math.max(start + 1, p.endCol), max) : max,
+             severity: p.severity === "error" ? monaco.MarkerSeverity.Error : monaco.MarkerSeverity.Warning,
+             message: p.message, source: p.source, code: p.code || undefined };
+  });
+  monaco.editor.setModelMarkers(model, "goblin", marks);
+  console.log("GA:marks:" + errors + ":" + warnings);
+}
+
+function gaNextProblem() {
+  var ed = gaCode();
+  if (!ed) return;
+  ed.focus();
+  ed.trigger("goblin", "editor.action.marker.next", null);
+}
+
+// ── WoW:s API (gaApi) ──
+var API = null, L = {}, API_ITEMS = null;
+
+function gaApi(data, labels) {
+  API = data && data.f ? data : null;
+  L = labels || {};
+  API_ITEMS = null;
+}
+
+function apiSig(name, f) {   // f = [argument, returvärden, text]
+  return name + "(" + f[0].join(", ") + ")" + (f[1].length ? " → " + f[1].join(", ") : "");
+}
+
+function apiIndex() {   // byggs en gång: förslagen utan range, C_X → funktioner, metod → ramtyper
+  if (API_ITEMS || !API) return API_ITEMS;
+  var K = monaco.languages.CompletionItemKind, glob = [], ns = {}, nsNames = {}, methods = {}, owners = {};
+  API.g.forEach(function (n) {
+    var f = API.f[n];
+    var isConst = /^[A-Z0-9_]+$/.test(n);
+    glob.push({ label: n, kind: f || API.x[n] ? K.Function : isConst ? K.Constant : K.Variable, insertText: n,
+                detail: f ? apiSig(n, f) : "" });
+  });
+  Object.keys(API.d).forEach(function (n) {
+    glob.push({ label: n, kind: K.Function, insertText: n, tags: [monaco.languages.CompletionItemTag.Deprecated],
+                detail: API.d[n] ? "→ " + API.d[n] : "", sortText: "~" + n });
+  });
+  API.n.forEach(function (full) {
+    var i = full.indexOf("."), space = full.slice(0, i), short = full.slice(i + 1), f = API.f[full];
+    if (!ns[space]) { ns[space] = []; nsNames[space] = 0; }
+    nsNames[space]++;
+    ns[space].push({ label: short, kind: K.Function, insertText: short, detail: f ? apiSig(full, f) : "" });
+  });
+  Object.keys(nsNames).forEach(function (space) {
+    glob.push({ label: space, kind: K.Module, insertText: space, detail: (L.functions || "%1 functions").replace("%1", nsNames[space]) });
+  });
+  // ramtypernas metoder med det de ärver
+  function all(w, seen) {
+    if (seen[w] || !API.w[w]) return [];
+    seen[w] = true;
+    var out = API.w[w][1].slice();
+    API.w[w][0].forEach(function (p) { out = out.concat(all(p, seen)); });
+    return out;
+  }
+  API.ft.forEach(function (w) {
+    all(w, {}).forEach(function (m) { (owners[m] = owners[m] || {})[w] = true; });
+  });
+  Object.keys(API.w).forEach(function (w) { API.w[w][1].forEach(function (m) { methods[m] = true; }); });
+  Object.keys(API.md).forEach(function (m) { methods[m] = true; });
+  var meth = Object.keys(methods).map(function (m) {
+    var f = API.md[m];
+    return { label: m, kind: K.Method, insertText: m, detail: f ? apiSig(m, f) : "" };
+  });
+  var events = Object.keys(API.e).map(function (e) {
+    var v = API.e[e];
+    return { label: e, kind: K.Event, insertText: e,   // värdena i detaljrutan: en lång rad klipper namnet
+             documentation: v && v[0].length ? (L.event || "Event. The handler gets: %1").replace("%1", v[0].join(", ")) : "" };
+  });
+  var frames = API.ft.map(function (w) { return { label: w, kind: K.Class, insertText: w }; });
+  API_ITEMS = { glob: glob, ns: ns, meth: meth, owners: owners, events: events, frames: frames };
+  return API_ITEMS;
+}
+
+function withRange(list, range) { return list.map(function (it) { return Object.assign({ range: range }, it); }); }
+
+// i en sträng eller kommentar (ungefär: räknar citattecken på raden före markören)
+function apiInString(before) {
+  var q = null;
+  for (var i = 0; i < before.length; i++) {
+    var c = before[i];
+    if (q) { if (c === "\\") i++; else if (c === q) q = null; }
+    else if (c === '"' || c === "'") q = c;
+    else if (c === "-" && before[i + 1] === "-") return "comment";
+  }
+  return q ? "string" : "";
+}
+
+function apiWords(model, skip) {   // namnen i filen (egna variabler och funktioner) – annars syns bara API:t
+  var seen = {}, out = [], K = monaco.languages.CompletionItemKind;
+  (model.getValue().match(/[A-Za-z_][A-Za-z0-9_]*/g) || []).forEach(function (w) {
+    if (w.length > 2 && !seen[w] && w !== skip) { seen[w] = true; out.push({ label: w, kind: K.Text, insertText: w, sortText: "~~" + w }); }
+  });
+  return out;
+}
+
+function apiComplete(model, position) {
+  var ix = apiIndex();
+  var line = model.getLineContent(position.lineNumber);
+  var before = line.slice(0, position.column - 1);
+  var word = model.getWordUntilPosition(position);
+  var range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber,
+                startColumn: word.startColumn, endColumn: word.endColumn };
+  var where = apiInString(before);
+  if (where === "comment") return { suggestions: [] };
+  if (where === "string") {
+    if (!ix) return { suggestions: [] };
+    if (/(?:Register(?:Unit)?Event|UnregisterEvent|IsEventRegistered|event\s*[=~]=)\s*\(?\s*["'][A-Z0-9_]*$/.test(before))
+      return { suggestions: withRange(ix.events, range) };
+    if (/CreateFrame\s*\(\s*["'][A-Za-z]*$/.test(before))
+      return { suggestions: withRange(ix.frames, range) };
+    return { suggestions: [] };
+  }
+  var head = before.slice(0, word.startColumn - 1);
+  var mine = symItems(model, position.lineNumber, head);   // addonens egna funktioner och fält
+  var taken = {};
+  mine.forEach(function (it) { taken[it.label] = true; });
+  var own = apiWords(model, word.word).filter(function (it) { return !taken[it.label]; });
+  if (!ix) return { suggestions: withRange(mine.concat(own), range) };
+  var m = NS_RE.exec(head);
+  if (m && ix.ns[m[1]]) return { suggestions: withRange(ix.ns[m[1]], range) };
+  if (/:\s*$/.test(head)) return { suggestions: withRange(ix.meth.concat(mine, own), range) };
+  if (/\.\s*$/.test(head)) return { suggestions: withRange(mine.concat(own), range) };
+  return { suggestions: withRange(ix.glob.concat(mine, own), range) };
+}
+
+function md(code) { return { value: "```lua\n" + code + "\n```" }; }
+
+function apiHover(model, position) {
+  var mine = symHover(model, position);
+  if (mine) return mine;
+  if (!API) return null;
+  var w = model.getWordAtPosition(position);
+  if (!w) return null;
+  var line = model.getLineContent(position.lineNumber);
+  var head = line.slice(0, w.startColumn - 1);
+  var name = w.word, out = [];
+  var range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber,
+                startColumn: w.startColumn, endColumn: w.endColumn };
+  var m = NS_RE.exec(head);
+  if (m) name = m[1] + "." + name;
+  if (/:\s*$/.test(head)) {   // metod
+    var f = API.md[name], ix = apiIndex();
+    var on = ix && ix.owners[name] ? Object.keys(ix.owners[name]) : [];
+    if (!f && !on.length) return null;
+    if (f) out.push(md(apiSig(":" + name, f)));
+    if (f && f[2]) out.push({ value: f[2] });
+    if (on.length) out.push({ value: (L.methodOn || "Method on: %1").replace("%1", on.slice(0, 12).join(", ") + (on.length > 12 ? " …" : "")) });
+    return { range: range, contents: out };
+  }
+  if (/\.$/.test(head) && !m) return null;   // fält i en egen tabell
+  if (API.e[name] !== undefined && /^[A-Z0-9_]+$/.test(name)) {   // händelse
+    var e = API.e[name];
+    out.push(md(name));
+    out.push({ value: e && e[0].length ? (L.event || "Event. The handler gets: %1").replace("%1", "`" + e[0].join("`, `") + "`")
+                                       : (L.eventPlain || "Event in the game.") });
+    if (e && e[1]) out.push({ value: e[1] });
+    return { range: range, contents: out };
+  }
+  if (API.d[name] !== undefined) {   // gammalt namn
+    out.push(md(name));
+    out.push({ value: API.d[name] ? (L.deprecated || "Old name – use %1.").replace("%1", "`" + API.d[name] + "`")
+                                  : (L.deprecatedGone || "Old name, on its way out of the game.") });
+    return { range: range, contents: out };
+  }
+  var f2 = API.f[name];
+  if (f2) {
+    out.push(md(apiSig(name, f2)));
+    if (f2[2]) out.push({ value: f2[2] });
+    return { range: range, contents: out };
+  }
+  if (API.x[name]) {
+    out.push(md(name + "(…)"));
+    out.push({ value: (L.example || "Not documented. Example from Blizzard's code:") });
+    out.push(md(API.x[name]));
+    return { range: range, contents: out };
+  }
+  if (/^C_\w+$/.test(name) && apiIndex() && apiIndex().ns[name]) {
+    out.push(md(name));
+    out.push({ value: (L.functions || "%1 functions").replace("%1", apiIndex().ns[name].length) });
+    return { range: range, contents: out };
+  }
+  return null;
+}
+
+// anropet markören står i: namnet före den öppna parentesen och vilket argument (kommatecken på nivå 0)
+function apiCall(model, position) {
+  var start = Math.max(1, position.lineNumber - 8);
+  var text = model.getValueInRange({ startLineNumber: start, startColumn: 1,
+                                     endLineNumber: position.lineNumber, endColumn: position.column });
+  var depth = 0, commas = 0, q = null;
+  for (var i = text.length - 1; i >= 0; i--) {
+    var c = text[i];
+    if (q) { if (c === q && text[i - 1] !== "\\") q = null; continue; }
+    if (c === '"' || c === "'") { q = c; continue; }
+    if (c === ")" || c === "}" || c === "]") depth++;
+    else if (c === "(" || c === "{" || c === "[") {
+      if (depth === 0) {
+        if (c !== "(") return null;
+        var m = /([A-Za-z_][\w.]*|:\s*[A-Za-z_]\w*)\s*$/.exec(text.slice(0, i));
+        return m ? { name: m[1].replace(/\s+/g, ""), arg: commas } : null;
+      }
+      depth--;
+    } else if (c === "," && depth === 0) commas++;
+  }
+  return null;
+}
+
+function apiSignature(model, position) {
+  var call = apiCall(model, position);
+  if (!call) return null;
+  var name = call.name, f = null;
+  var own = symCall(model, position.lineNumber, name);
+  if (own) { f = [own[4] ? own[4].split(/,\s*/) : [], [], own[7]]; name = symLabel(own); }
+  else if (API) f = name[0] === ":" ? API.md[name.slice(1)] : API.f[name];
+  if (!f) return null;
+  return { value: { signatures: [{ label: apiSig(name, f), documentation: f[2] || "",
+                                   parameters: f[0].map(function (a) { return { label: a }; }) }],
+                    activeSignature: 0, activeParameter: Math.min(call.arg, Math.max(0, f[0].length - 1)) },
+           dispose: function () {} };
+}
+
+function apiRegister() {
+  monaco.languages.registerCompletionItemProvider("lua", { triggerCharacters: [".", ":", "\"", "'"],
+                                                          provideCompletionItems: apiComplete });
+  monaco.languages.registerHoverProvider("lua", { provideHover: apiHover });
+  monaco.languages.registerDefinitionProvider("lua", { provideDefinition: symDefinition });
+  // Ctrl+klick på något i en annan fil: QML öppnar filen på raden
+  monaco.editor.registerEditorOpener({ openCodeEditor: function (source, resource, where) {
+    if (resource.scheme !== "goblin") return false;
+    var line = where ? (where.startLineNumber || where.lineNumber || 1) : 1;
+    console.log("GA:goto:" + JSON.stringify({ path: decodeURIComponent(resource.path.slice(1)), line: line }));
+    return true;
+  } });
+  monaco.languages.registerSignatureHelpProvider("lua", { signatureHelpTriggerCharacters: ["(", ","],
+                                                          signatureHelpRetriggerCharacters: [","],
+                                                          provideSignatureHelp: apiSignature });
+}
+
+// ── Addonens egen kod (gcpanel/symbols.py → gaSymbols) ──
+// symbol = [art, bas, skiljetecken, namn, parametrar, rad, kolumn, text, fil]; art f/v (hela addonen), lf/lv (filen);
+// bas "" = globalt, "@ns" = tabellen spelet ger varje fil (local addonName, ns = ...), som heter olika i olika filer.
+var SYM = null, SYM_BY = {}, SYM_NAMES = {};   // SYM_NAMES = namnen överst i filen {namn: bas} (ns, db = ns.db, AceAddon)
+var NS_RE = /(C_\w+|string|math|table|bit|coroutine|os|debug)\.$/;
+
+function gaSymbols(d) {
+  SYM = d && d.s ? d : null;
+  SYM_BY = {};
+  SYM_NAMES = SYM && d.names ? d.names : {};
+  if (SYM) SYM.s.forEach(function (s) { (SYM_BY[s[1]] = SYM_BY[s[1]] || []).push(s); });
+}
+
+// den bas man skrivit ("ns.Config", "self", "Addon") → nyckeln i SYM_BY
+function symBase(path, model, lineNumber) {
+  var parts = path.split(".");
+  if (parts[0] === "self" && model) {   // self i function X:Y() = X
+    for (var n = lineNumber; n >= 1; n--) {
+      var m = /^\s*function\s+([A-Za-z_][\w.]*):\w+\s*\(/.exec(model.getLineContent(n));
+      if (m) { parts[0] = m[1]; return symBase(parts.join("."), null, 0); }
+    }
+    return null;
+  }
+  if (SYM_NAMES[parts[0]]) parts[0] = SYM_NAMES[parts[0]];
+  return parts.join(".");
+}
+
+// basen som den heter i filen: det lokala namn som står för den (längsta), annars ns / AceAddon-namnet / modulen
+function symShowBase(b) {
+  var best = "", key = "";
+  Object.keys(SYM_NAMES).forEach(function (k) {
+    var v = SYM_NAMES[k];
+    if ((b === v || b.indexOf(v + ".") === 0) && v.length > best.length) { best = v; key = k; }
+  });
+  if (key) return key + b.slice(best.length);
+  var hash = b.indexOf("#");
+  if (hash >= 0) return b.slice(hash + 1);   // modulen (NewModule/GetModule)
+  if (b.indexOf("@ns") === 0) return "ns" + b.slice(3);
+  if (b.indexOf("@ace:*") === 0) return "addon" + b.slice(6);
+  if (b.indexOf("@ace:") === 0) return b.slice(5);
+  return b;
+}
+
+function symLabel(s) { return (s[1] ? symShowBase(s[1]) + (s[2] || ".") : "") + s[3]; }
+
+function symSig(s) {
+  if (s[0] === "f" || s[0] === "lf") return (s[0] === "lf" ? "local " : "") + "function " + symLabel(s) + "(" + s[4] + ")";
+  return (s[0] === "lv" ? "local " : "") + symLabel(s);
+}
+
+function symWhere(s) { return (L.definedAt || "%1, line %2").replace("%1", s[8]).replace("%2", s[5]); }
+
+// förslagen: medlemmarna i det som står före . eller :, annars de globala namnen och filens lokala
+function symItems(model, lineNumber, head) {
+  if (!SYM) return [];
+  var K = monaco.languages.CompletionItemKind, list;
+  var m = /([A-Za-z_][\w.]*)\s*([.:])\s*$/.exec(head);
+  if (m) {
+    var b = symBase(m[1], model, lineNumber);
+    list = (b !== null && SYM_BY[b]) || [];
+    if (m[2] === ":") list = list.filter(function (s) { return s[0] === "f"; });
+  } else {
+    list = SYM_BY[""] || [];
+    // namnen överst som står för något i addonen (ns, db = ns.db, AceAddon)
+    list = list.concat(Object.keys(SYM_NAMES).map(function (k) { return ["lv", "", "", k, "", 0, 0, "", gaPath]; }));
+  }
+  var seen = {};
+  return list.filter(function (s) { if (seen[s[3]]) return false; seen[s[3]] = true; return true; }).map(function (s) {
+    var fn = s[0] === "f" || s[0] === "lf";
+    return { label: s[3], kind: fn ? (s[2] === ":" ? K.Method : K.Function) : s[1] ? K.Field : K.Variable,
+             insertText: s[3], detail: symSig(s), sortText: "0" + s[3],
+             documentation: s[5] ? { value: (s[7] ? s[7] + "\n\n" : "") + "*" + symWhere(s) + "*" } : undefined };
+  });
+}
+
+// symbolen under markören (bas ur det som står före ordet)
+function symAt(model, position) {
+  if (!SYM) return null;
+  var w = model.getWordAtPosition(position);
+  if (!w) return null;
+  var head = model.getLineContent(position.lineNumber).slice(0, w.startColumn - 1);
+  var m = /([A-Za-z_][\w.]*)\s*([.:])\s*$/.exec(head), list;
+  if (m) {
+    var b = symBase(m[1], model, position.lineNumber);
+    list = b !== null ? SYM_BY[b] || [] : [];
+  } else {
+    if (/[.:]\s*$/.test(head)) return null;
+    list = SYM_BY[""] || [];
+  }
+  for (var i = 0; i < list.length; i++)
+    if (list[i][3] === w.word) return { s: list[i], w: w };
+  return null;
+}
+
+function symHover(model, position) {
+  var hit = symAt(model, position);
+  if (!hit) return null;
+  var s = hit.s, out = [md(symSig(s))];
+  if (s[7]) out.push({ value: s[7] });
+  out.push({ value: "*" + symWhere(s) + "*" });
+  return { range: { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber,
+                    startColumn: hit.w.startColumn, endColumn: hit.w.endColumn }, contents: out };
+}
+
+function symDefinition(model, position) {
+  var hit = symAt(model, position);
+  if (!hit) return null;
+  var s = hit.s;
+  var uri = s[8] === gaPath ? model.uri : monaco.Uri.from({ scheme: "goblin", path: "/" + s[8] });
+  return { uri: uri, range: { startLineNumber: s[5], startColumn: s[6], endLineNumber: s[5], endColumn: s[6] + s[3].length } };
+}
+
+// parameterhjälpen: anropet "ns.Foo", "Foo", ":Foo" (self:Foo / obj:Foo) → egen funktion
+function symCall(model, lineNumber, name) {
+  if (!SYM) return null;
+  var list, short;
+  if (name[0] === ":") {
+    short = name.slice(1);
+    list = SYM.s.filter(function (s) { return s[2] === ":"; });
+  } else {
+    var i = name.lastIndexOf(".");
+    short = name.slice(i + 1);
+    var b = i < 0 ? "" : symBase(name.slice(0, i), model, lineNumber);
+    list = b !== null ? SYM_BY[b] || [] : [];
+  }
+  for (var j = 0; j < list.length; j++)
+    if (list[j][3] === short && (list[j][0] === "f" || list[j][0] === "lf")) return list[j];
+  return null;
+}
+
+// sök i filen (Monacos sökruta, Ctrl+F; ersätt Ctrl+H)
+function gaFind() { var ed = gaCode(); if (ed) { ed.focus(); ed.getAction("actions.find").run(); } }
+
+// en rad i filen (Ctrl+klick på något längre ner i samma fil sköter Monaco själv)
+function gaReveal(line) {
+  var ed = gaCode();
+  if (!ed || !line) return;
+  ed.revealLineInCenter(line); ed.setPosition({ lineNumber: line, column: 1 }); ed.focus();
+}
+
+function gaFocus() { var ed = gaCode(); if (ed) ed.focus(); }
+</script>
+</body>
+</html>

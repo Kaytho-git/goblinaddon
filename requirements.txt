@@ -1,0 +1,5 @@
+# Det GoblinAddon behöver: pip install -r requirements.txt
+PySide6          # fönstret (Qt/QML, editorn i WebEngine)
+lupa>=2.0        # Lua för luacheck som följer med programmet (gcpanel/luacheck_run.py, vendor/luacheck)
+
+# För testerna: pip install pytest

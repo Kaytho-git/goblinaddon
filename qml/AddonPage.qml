@@ -1,0 +1,629 @@
+// Addonsidan (variant B, dec 2026): rubriken med Push/Släpp, läget i en mening (bara när något avviker), och
+// flikarna Chatt (Claude, en session per addon och programstart; äldre under Historik), Filer (FileList), Commits (de senaste, med
+// osläppt/ej pushad utmärkt) och Ändringar (de tre senaste commitarna med diff). Inga ramar, lugnt.
+// Läget (backend.workMode, ett val för hela fönstret): "Skapa med AI" = Chatt först (som ovan; Filer för att öppna och
+// ändra själv); "Koda själv" = fliken Editor (fillistan som smal kolumn + editorn), Commits, Ändringar – med AI
+// inkopplad (backend.aiConnected) står chatten till höger om editorn, utan AI finns ingen chatt.
+import QtQuick
+import "Goblin" as G
+import "status.js" as S
+
+Item {
+    id: page
+    property var addon: null
+    property var chat: []
+    property bool running: false
+    property string interfaceNo
+    property string icon
+    property string tab: backend.workMode === "code" ? "files" : "chat"   // chat | files (Filer/Editor) | commits | diff
+    readonly property bool coding: backend.workMode === "code"   // Koda själv: editorn är huvudvyn
+    readonly property bool canSideChat: coding && backend.aiConnected   // Koda själv med AI: chatten kan visas bredvid editorn
+    readonly property bool sideChat: canSideChat && backend.sideChatOpen   // … och är utfälld
+    function showSideChat() { if (canSideChat && !backend.sideChatOpen) backend.setSideChatOpen(true); }
+    property bool viewing: false     // fliken Filer visar en fil (FileView) i stället för listan
+    readonly property bool unsaved: fileView.dirty   // något i editorn är inte sparat (Main frågar vid stängning)
+    signal closeWindow()             // efter Spara/Släng när fönstret skulle stängas
+    signal action(string what)      // push | release | history
+    signal note(string text)
+
+    readonly property bool moving: typeof look !== "undefined" && !!look && look.motion === true
+    readonly property string name: addon ? addon.name : ""
+    readonly property var items: S.items(addon, interfaceNo)
+    readonly property var sinceSet: addon && addon.sinceTag ? addon.sinceTag.map(c => c[0]) : []
+    readonly property var unpushedSet: addon && addon.unpushed ? addon.unpushed.map(c => c[0]) : []
+    // Lua-felen från spelet (BugSack, backend.bugs): nyast först
+    readonly property var bugList: (JSON.parse(backend.bugs))[name] || []
+    // det som alltid gäller men inte är något att göra
+    readonly property var extras: {
+        const l = [];
+        if (!addon || !addon.loaded) return l;
+        if (addon.seasonal && addon.seasonal.length) l.push(qsTr("At season change, check: %1").arg(addon.seasonal.join(", ")));
+        if (!addon.repo) l.push(qsTr("Only on this computer – no GitHub."));
+        else if (!addon.release) l.push(qsTr("GitHub only – no release workflow."));
+        return l;
+    }
+
+    Item {
+        id: body
+        anchors { fill: parent; leftMargin: 32; rightMargin: 32; topMargin: 22; bottomMargin: 18 }
+
+        // ── rubriken ──
+        AddonIcon {
+            id: bigIcon
+            side: 40
+            name: page.name
+            source: page.icon
+        }
+        Column {
+            anchors { left: bigIcon.right; leftMargin: 14; right: headBtns.left; rightMargin: 16; verticalCenter: bigIcon.verticalCenter }
+            spacing: 1
+            Text {
+                width: parent.width
+                elide: Text.ElideRight
+                text: page.name
+                color: "#E6ECF5"
+                font.family: "Chakra Petch"
+                font.weight: Font.DemiBold
+                font.pixelSize: 22
+            }
+            Text {
+                width: parent.width
+                elide: Text.ElideRight
+                text: !page.addon || !page.addon.loaded ? qsTr("reading …")
+                    : "v" + (page.addon.version || "?") + (page.addon.release && page.addon.tag ? "  ·  " + qsTr("tag %1").arg(page.addon.tag) : "")
+                      + (page.addon.repo ? "  ·  " + page.addon.repo : "")
+                color: "#7D899C"
+                font.family: "IBM Plex Mono"
+                font.pixelSize: G.Type.meta + 1
+            }
+        }
+        Row {
+            id: headBtns
+            anchors { right: parent.right; verticalCenter: bigIcon.verticalCenter }
+            spacing: 6
+            Btn {
+                visible: !!(page.addon && page.addon.luacheck)
+                text: "luacheck"
+                onClicked: backend.chatAdd(page.name, "info", "luacheck:\n" + page.addon.luacheckText)
+            }
+            Btn {
+                readonly property bool local: !!(page.addon && page.addon.loaded && !page.addon.repo)
+                text: local ? qsTr("Save version") : qsTr("Push")
+                primary: local ? !!(page.addon.tracked && page.addon.tracked.length) || page.addon.untracked > 0
+                       : page.unpushedSet.length > 0 && !(page.addon && page.addon.release && page.sinceSet.length)
+                onClicked: page.action("push")
+            }
+            Btn {   // CurseForge-guiden: repo på GitHub men inget släpp än
+                visible: !!(page.addon && page.addon.loaded && page.addon.repo && !page.addon.release)
+                text: qsTr("CurseForge …")
+                onClicked: page.action("curseforge")
+            }
+            Btn {
+                visible: !!(page.addon && page.addon.release)
+                text: qsTr("Release …")
+                primary: page.sinceSet.length > 0
+                onClicked: page.action("release")
+            }
+        }
+
+        // ── läget: en ruta när något avviker, annars bara de stilla raderna ──
+        Rectangle {
+            id: banner
+            anchors { top: bigIcon.bottom; topMargin: 16; left: parent.left; right: parent.right }
+            height: page.items.length || page.extras.length ? bannerCol.height + (page.items.length ? 20 : 4) : 0
+            visible: height > 0
+            radius: 6
+            color: page.items.length ? "#11161F" : "transparent"
+            Column {
+                id: bannerCol
+                anchors { left: parent.left; right: parent.right; verticalCenter: parent.verticalCenter; leftMargin: page.items.length ? 14 : 0; rightMargin: 14 }
+                spacing: 5
+                Repeater {
+                    model: page.items
+                    delegate: Item {
+                        required property var modelData
+                        width: bannerCol.width
+                        height: lineText.implicitHeight
+                        Rectangle { y: 6; width: 7; height: 7; radius: 3.5; color: S.color(modelData[2], accent) }
+                        Text {
+                            id: lineText
+                            x: 17
+                            width: parent.width - x - (dropLink.visible ? dropLink.width + 16 : 0)
+                            wrapMode: Text.Wrap
+                            text: modelData[1]
+                            color: "#D9E0EA"
+                            font.family: "IBM Plex Sans"
+                            font.pixelSize: G.Type.small
+                        }
+                        // osläppta commits som inte ändrar något (ett test + dess ångring): kan tas bort
+                        Text {
+                            id: dropLink
+                            visible: modelData[2] === "release" && !!page.addon && !!page.addon.sameAsTag
+                            anchors.right: parent.right
+                            text: qsTr("They change nothing – remove them …")
+                            color: dropArea.containsMouse ? accent.color : "#8B98AD"
+                            font.family: "IBM Plex Sans"
+                            font.pixelSize: G.Type.small
+                            MouseArea {
+                                id: dropArea
+                                anchors { fill: parent; margins: -4 }
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: page.action("dropunreleased")
+                            }
+                        }
+                    }
+                }
+                // felen från spelet: de tre senaste, och vad man kan göra
+                Column {
+                    visible: page.bugList.length > 0
+                    x: 17
+                    width: bannerCol.width - x
+                    spacing: 4
+                    Repeater {
+                        model: page.bugList.slice(0, 3)
+                        delegate: Text {
+                            required property var modelData
+                            width: parent.width
+                            elide: Text.ElideRight
+                            text: modelData.message.split("\n")[0] + (modelData.count > 1 ? "  (×" + modelData.count + ")" : "")
+                            color: "#9AA6B8"
+                            font.family: "IBM Plex Mono"
+                            font.pixelSize: G.Type.meta
+                        }
+                    }
+                    Row {
+                        spacing: 8
+                        topPadding: 4
+                        Btn {
+                            visible: !page.coding || backend.aiConnected   // Koda själv utan AI: ingen AI att fråga
+                            primary: true
+                            enabledState: !page.running
+                            text: qsTr("Ask %1 to look at it").arg(backend.aiName)
+                            onClicked: { backend.bugsAsk(page.name); if (page.canSideChat) page.showSideChat(); else page.tab = "chat"; }
+                        }
+                        Btn {
+                            text: qsTr("Hide")
+                            onClicked: { backend.bugsDismiss(page.name); page.note(qsTr("Hidden. New errors from the game show up again.")); }
+                        }
+                    }
+                }
+                Repeater {
+                    model: page.extras
+                    delegate: Text {
+                        required property string modelData
+                        x: page.items.length ? 17 : 0
+                        width: bannerCol.width - x
+                        wrapMode: Text.Wrap
+                        text: modelData
+                        color: "#566173"
+                        font.family: "IBM Plex Sans"
+                        font.pixelSize: G.Type.meta + 1
+                    }
+                }
+            }
+        }
+
+        // ── flikarna ──
+        Item {
+            id: tabs
+            anchors { top: banner.bottom; topMargin: banner.visible ? 12 : 16; left: parent.left; right: parent.right }
+            height: 40
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#161D29" }
+            Row {
+                height: parent.height
+                spacing: 24
+                Repeater {
+                    readonly property string dot: page.unsaved && fileView.name === page.name ? " ●" : ""
+                    model: page.coding
+                           ? [["files", qsTr("Editor") + dot], ["commits", qsTr("Commits")], ["diff", qsTr("Changes")]]
+                           : [["chat", qsTr("Chat")], ["files", qsTr("Files") + dot], ["commits", qsTr("Commits")], ["diff", qsTr("Changes")]]
+                    delegate: Item {
+                        required property var modelData
+                        readonly property bool on: page.tab === modelData[0]
+                        width: tabText.implicitWidth
+                        height: parent.height
+                        Text {
+                            id: tabText
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData[1]
+                            color: parent.on ? "#E6ECF5" : tabArea.containsMouse ? "#C9D2DE" : "#7D899C"
+                            font.family: "IBM Plex Sans"
+                            font.weight: parent.on ? Font.Medium : Font.Normal
+                            font.pixelSize: G.Type.small + 1
+                        }
+                        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 2; color: accent.color; visible: parent.on }
+                        MouseArea { id: tabArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: page.tab = modelData[0] }
+                    }
+                }
+            }
+            // chattens val till höger om flikarna
+            Row {
+                visible: (page.tab === "chat" && !page.coding) || (page.tab === "files" && page.sideChat)
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: -1 }
+                spacing: 4
+                AiPicker { id: aiPicker; overlay: page; anchors.verticalCenter: parent.verticalCenter }
+                Btn {
+                    text: qsTr("New chat")
+                    enabledState: !page.running && page.chat.length > 0
+                    onClicked: { backend.newChat(page.name); page.note(qsTr("New chat – the previous one is under History.")); }
+                }
+                Btn { text: qsTr("History"); onClicked: page.action("history") }
+                Btn {   // Koda själv: fäll ihop chatten så editorn får platsen
+                    visible: page.sideChat
+                    text: qsTr("Hide chat") + "  ›"
+                    onClicked: backend.setSideChatOpen(false)
+                }
+            }
+            Btn {   // Koda själv med chatten ihopfälld: fäll ut den
+                visible: page.tab === "files" && page.canSideChat && !page.sideChat
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: -1 }
+                text: "‹  " + (page.running ? qsTr("Chat (working …)") : qsTr("Chat"))
+                onClicked: backend.setSideChatOpen(true)
+            }
+        }
+
+        // ── Chatt: en egen inramad yta (användaren 18 dec – skilja chatten från resten), skrivfältet längst ner i ramen ──
+        Rectangle {
+            id: chatArea
+            visible: (page.tab === "chat" && !page.coding) || (page.tab === "files" && page.sideChat)
+            // Koda själv med AI: en kolumn till höger om editorn
+            anchors { top: tabs.bottom; topMargin: 14; right: parent.right; bottom: parent.bottom }
+            width: page.sideChat ? Math.max(280, Math.min(420, parent.width * 0.3)) : parent.width
+            radius: 4   // litet: skrivfältets fyrkantiga hörn ska inte sticka ut
+            color: "#0C1017"
+            border.width: 1
+            border.color: field.field.activeFocus ? "#2A3445" : "#1B2331"
+            clip: true
+            ListView {
+                id: list
+                anchors { top: parent.top; left: parent.left; right: parent.right; bottom: inputRow.top; leftMargin: 18; rightMargin: 6; topMargin: 1 }
+                rightMargin: 14
+                topMargin: 16
+                bottomMargin: 8
+                clip: true
+                spacing: 10
+                boundsBehavior: Flickable.StopAtBounds
+                model: page.chat
+                property bool atEnd: true
+                onMovementEnded: atEnd = contentY + height >= contentHeight - 30
+                onCountChanged: if (atEnd || count <= 1) Qt.callLater(positionViewAtEnd)
+                G.FastWheel { flick: list }
+                delegate: ChatLine {
+                    required property var modelData
+                    width: list.width - list.rightMargin
+                    kind: modelData[0]
+                    body: modelData[1]
+                }
+                footer: Item {
+                    width: list.width - list.rightMargin
+                    height: page.running ? 34 : 0
+                    visible: page.running
+                    Row {
+                        y: 12
+                        spacing: 10
+                        Rectangle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 7
+                            height: 7
+                            radius: 3.5
+                            color: accent.color
+                            SequentialAnimation on opacity {
+                                running: page.running
+                                loops: Animation.Infinite
+                                NumberAnimation { to: 0.2; duration: 550 }
+                                NumberAnimation { to: 1; duration: 550 }
+                            }
+                        }
+                        Text {
+                            text: qsTr("%1 is working …").arg(backend.aiName)
+                            color: accent.text
+                            font.family: "IBM Plex Sans"
+                            font.pixelSize: G.Type.small
+                        }
+                    }
+                }
+            }
+            Scroll { flick: list }
+
+            // tomt: en rad om vad chatten är
+            Text {
+                visible: page.chat.length === 0 && !page.running
+                anchors.centerIn: list
+                width: Math.min(list.width - 60, 480)
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: qsTr("%1 works in the %2 folder and follows the repo's rules (AGENTS.md / CLAUDE.md). Tagging and releasing is only done with Release.").arg(backend.aiName).arg(page.name)
+                color: "#566173"
+                font.family: "IBM Plex Sans"
+                font.pixelSize: G.Type.small
+                lineHeight: 1.2
+            }
+
+            Row {
+                id: inputRow
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1 }
+                spacing: 8
+                Rectangle { parent: inputRow.parent; anchors { left: parent.left; right: parent.right; bottom: inputRow.top } height: 1; color: "#1B2331" }
+                G.FlatField {
+                    id: field
+                    v2: true
+                    v2Color: "#10151E"
+                    height: 50
+                    width: parent.width - (sendBtn.visible ? sendBtn.width + parent.spacing + 8 : 0)
+                    fontSize: G.Type.small + 1
+                    hint: page.running ? qsTr("%1 is working …").arg(backend.aiName) : qsTr("Write to %1 in %2 …  (Enter sends)").arg(backend.aiName).arg(page.name)
+                    field.enabled: !page.running
+                    onAccepted: page.send()
+                }
+                Btn {
+                    id: sendBtn
+                    visible: page.running
+                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: 96
+                    text: qsTr("Stop")
+                    onClicked: backend.stop(page.name)
+                }
+            }
+        }
+
+        // ── Filer (vad toc-filerna laddar) och läsvyn för en fil ──
+        FileList {
+            id: fileList
+            visible: page.tab === "files" && (page.coding || !page.viewing)
+            anchors { top: tabs.bottom; topMargin: 6; left: parent.left; bottom: parent.bottom }
+            width: page.coding ? (page.sideChat ? Math.min(260, Math.max(200, parent.width * 0.2)) : Math.min(320, Math.max(240, parent.width * 0.26))) : parent.width
+            compact: page.coding
+            current: page.viewing && fileView.name === page.name ? fileView.path : ""
+            name: page.name
+            onOpenFile: (path) => page.openFile(path)
+            onTocAction: (what) => page.action(what)
+            onNote: (t) => page.note(t)
+            onNewFile: (dir) => page.action("newfile:" + dir)
+            onOpenAt: (path, line) => page.openFile(path, line)
+            onReplaceAll: (params) => {
+                if (fileView.dirty)
+                    page.note(qsTr("Save the file in the editor first – the replacement changes the files on disk."));
+                else
+                    page.action("replace:" + params);
+            }
+        }
+        Rectangle {   // Koda själv: strecket mellan fillistan och editorn
+            visible: page.tab === "files" && page.coding
+            anchors { top: tabs.bottom; left: fileList.right; leftMargin: 12; bottom: parent.bottom }
+            width: 1
+            color: "#161D29"
+        }
+        Text {   // Koda själv utan öppen fil
+            visible: page.tab === "files" && page.coding && !page.viewing
+            anchors { top: tabs.bottom; topMargin: 24; left: fileList.right; leftMargin: 36; right: page.sideChat ? chatArea.left : parent.right; rightMargin: 16 }
+            wrapMode: Text.WordWrap
+            text: qsTr("Pick a file on the left – or create one with + New file.")
+            color: "#566173"
+            font.family: "IBM Plex Sans"
+            font.pixelSize: G.Type.small
+        }
+        FileView {
+            id: fileView
+            visible: page.tab === "files" && page.viewing
+            showBack: !page.coding
+            anchors { top: tabs.bottom; topMargin: 2; left: page.coding ? fileList.right : parent.left; leftMargin: page.coding ? 24 : 0
+                      right: page.sideChat ? chatArea.left : parent.right; rightMargin: page.sideChat ? 16 : 0; bottom: parent.bottom }
+            onBack: { page.viewing = false; fileList.forceActiveFocus(); }
+            onNote: (t) => page.note(t)
+            onCloseWindow: page.closeWindow()
+            onOpenOther: (n, p) => page.showFile(n, p)
+            onFindAll: (text) => page.searchAll(text)
+            onAskedAi: { if (page.canSideChat) page.showSideChat(); else page.tab = "chat"; list.atEnd = true; }
+        }
+
+        // ── Commits ──
+        ListView {
+            id: commitList
+            visible: page.tab === "commits"
+            anchors { top: tabs.bottom; topMargin: 6; left: parent.left; right: parent.right; bottom: parent.bottom }
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            model: page.addon && page.addon.recent ? page.addon.recent : []
+            G.FastWheel { flick: commitList }
+            delegate: Item {
+                id: cr
+                required property var modelData
+                required property int index
+                readonly property string mark: page.unpushedSet.indexOf(modelData[0]) >= 0 ? "push"
+                                              : page.addon && page.addon.release && page.sinceSet.indexOf(modelData[0]) >= 0 ? "release" : ""
+                width: commitList.width - 12
+                height: 40
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#141A24" }
+                // högerklick: Tillbaka till den här versionen (inte på den senaste – den är redan den som gäller)
+                MouseArea {
+                    id: crArea
+                    anchors.fill: parent
+                    acceptedButtons: Qt.RightButton
+                    hoverEnabled: true
+                    enabled: cr.index > 0
+                    onClicked: (m) => commitMenu.popup(crArea, m.x, m.y,
+                        [{ "id": "rollback:" + cr.modelData[0], "text": qsTr("Back to this version …") }])
+                }
+                Text {
+                    id: hashText
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 70
+                    text: cr.modelData[0]
+                    color: "#566173"
+                    font.family: "IBM Plex Mono"
+                    font.pixelSize: G.Type.meta + 1
+                }
+                Text {
+                    anchors { left: hashText.right; right: statText.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                    elide: Text.ElideRight
+                    text: cr.modelData[2]
+                    color: "#D9E0EA"
+                    font.family: "IBM Plex Sans"
+                    font.pixelSize: G.Type.small
+                }
+                Text {
+                    id: statText
+                    visible: !backLink.visible
+                    anchors { right: dateText.left; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                    text: cr.modelData[3] || ""
+                    color: "#566173"
+                    font.family: "IBM Plex Mono"
+                    font.pixelSize: G.Type.meta
+                }
+                Text {
+                    id: dateText
+                    visible: !backLink.visible
+                    anchors { right: markText.left; rightMargin: 14; verticalCenter: parent.verticalCenter }
+                    text: S.shortDate(cr.modelData[1])
+                    color: "#566173"
+                    font.family: "IBM Plex Mono"
+                    font.pixelSize: G.Type.meta
+                }
+                Text {
+                    id: markText
+                    visible: !backLink.visible
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    width: 74
+                    horizontalAlignment: Text.AlignRight
+                    text: cr.mark === "push" ? qsTr("not pushed") : cr.mark === "release" ? qsTr("unreleased") : ""
+                    color: cr.mark ? S.color(cr.mark, accent) : "#566173"
+                    font.family: "IBM Plex Sans"
+                    font.pixelSize: G.Type.meta + 1
+                }
+                Text {
+                    id: backLink
+                    visible: cr.index > 0 && (crArea.containsMouse || linkArea.containsMouse)
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    text: qsTr("Back to this version …")
+                    color: linkArea.containsMouse ? accent.color : "#8B98AD"
+                    font.family: "IBM Plex Sans"
+                    font.pixelSize: G.Type.meta + 1
+                    MouseArea {
+                        id: linkArea
+                        anchors { fill: parent; margins: -6 }
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: page.action("rollback:" + cr.modelData[0])
+                    }
+                }
+            }
+            footer: Text {
+                visible: commitList.count === 0
+                topPadding: 16
+                text: page.addon && page.addon.loaded ? qsTr("No commits yet.") : qsTr("Reading …")
+                color: "#566173"
+                font.family: "IBM Plex Sans"
+                font.pixelSize: G.Type.small
+            }
+        }
+        Scroll { flick: commitList }
+        ContextMenu {
+            id: commitMenu
+            overlay: page
+            onPicked: (id) => page.action(id)
+        }
+
+        // ── Ändringar (git log -p, de tre senaste) ──
+        RichView {
+            id: diffView
+            visible: page.tab === "diff"
+            anchors { top: tabs.bottom; topMargin: 12; left: parent.left; right: parent.right; bottom: parent.bottom }
+            color: "transparent"
+            border.width: 0
+            html: ""
+            property string loadedFor: ""
+        }
+    }
+
+    // en fil ur listan (eller "file:" från Main): är något osparat i en annan fil frågar editorn först
+    // line = till den raden (sökträff), 0 = där man var
+    function openFile(path, line) {
+        if (fileView.name === page.name && fileView.path === path && fileView.info) {
+            page.showFile(page.name, path);
+            if (line)
+                fileView.goTo(path, line);
+            return;
+        }
+        if (fileView.dirty) {
+            const want = page.name;
+            page.goToEditor();
+            fileView.request("open", want, path, line || 0);
+            return;
+        }
+        fileView.nextLine = line || 0;
+        page.showFile(page.name, path);
+    }
+    Shortcut {   // utanför editorn (i editorn skickar Monaco markeringen med, GA:findall)
+        sequence: "Ctrl+Shift+F"
+        enabled: page.visible && !fileView.activeFocus
+        onActivated: page.searchAll("")
+    }
+    // Ctrl+Shift+F: sök i alla filer (fillistan syns: i Skapa med AI byts editorn mot listan)
+    function searchAll(text) {
+        page.tab = "files";
+        if (!page.coding && fileView.dirty)
+            page.goToEditor();
+        else if (!page.coding)
+            page.viewing = false;
+        fileList.search(text || "");
+    }
+    function showFile(n, path) {
+        if (n !== page.name)
+            page.action("goto:" + n);
+        page.tab = "files";
+        page.viewing = true;
+        if (!(fileView.name === n && fileView.path === path && fileView.info))
+            fileView.open(n, path);
+    }
+    // till filen i editorn (en annan addon om den hör dit)
+    function goToEditor() {
+        if (fileView.name !== page.name)
+            page.action("goto:" + fileView.name);
+        page.tab = "files";
+        page.viewing = true;
+    }
+    function askClose() {
+        page.goToEditor();
+        fileView.request("close");
+    }
+    function send() {
+        if (page.running || field.text.trim() === "")
+            return;
+        backend.send(page.name, field.text);
+        field.text = "";
+        list.atEnd = true;
+    }
+    function loadDiff() {
+        if (page.tab !== "diff" || !page.name || diffView.loadedFor === page.name + "|" + (page.addon.recent && page.addon.recent.length ? page.addon.recent[0][0] : ""))
+            return;
+        diffView.loadedFor = page.name + "|" + (page.addon.recent && page.addon.recent.length ? page.addon.recent[0][0] : "");
+        diffView.html = "<span style='color:#7D899C'>" + qsTr("Reading …") + "</span>";
+        backend.recentDiff(page.name);
+    }
+    Connections {
+        target: backend
+        function onRecentReady(n, h) { if (n === page.name) { diffView.html = h; diffView.toTop(); } }
+    }
+    onTabChanged: {
+        if (coding && tab === "chat") {   // Koda själv har ingen egen chattflik (med AI står chatten bredvid editorn)
+            tab = "files";
+            return;
+        }
+        loadDiff();
+        if (tab === "chat") field.field.forceActiveFocus();
+    }
+    onAddonChanged: {   // läget lästes om: filerna kan ha ändrats
+        loadDiff();
+        if (tab === "files") { fileList.load(true); if (viewing) fileView.reload(); }
+    }
+    // läget bytt: huvudvyn (Chatt ↔ Editor) först
+    onCodingChanged: if (tab === "chat" || tab === "files") tab = coding ? "files" : "chat"
+    onNameChanged: {
+        viewing = fileView.dirty && fileView.name === name;   // osparat ligger kvar tills man kommer tillbaka
+        list.atEnd = true;
+        Qt.callLater(list.positionViewAtEnd);
+        commitList.positionViewAtBeginning();
+        if (visible && tab === "chat") field.field.forceActiveFocus();
+    }
+}
