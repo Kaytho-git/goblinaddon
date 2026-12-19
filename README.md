@@ -22,6 +22,7 @@
 - Chat with an AI right inside each addon's folder: Claude, ChatGPT (Codex) or Gemini – pick model and effort per chat.
 - The AI follows the addon's own rules (`AGENTS.md` / `CLAUDE.md`) and can never commit, tag or push. Every change waits for you.
 - Lua errors from the game (BugSack) go straight to the chat: "find the cause and fix it".
+- The AI checks WoW's API on your computer before it uses a function, event or frame type – no guessing from what it learned before the patch, no web searches (see *The WoW API, built in*).
 
 **Code yourself**
 - Built-in editor (Monaco, the editor from VS Code) with WoW API completion, hover and Ctrl+click to your own functions.
@@ -34,7 +35,7 @@
 - The editor uses it for completion (`C_Item.`, `frame:`, events in `RegisterEvent("…")`, frame types in `CreateFrame("…")`), hover documentation and parameter help.
 - It marks calls that would fail in the game: functions and frame types that don't exist, old names, and plain functions that moved into a `C_` namespace.
 - On patch day it is compared with the previous patch to find exactly what was removed – and which of your addons use it.
-- The AI in the chat looks things up in it too (signatures, event payloads, old name → new) instead of searching the web: a few lines per lookup instead of whole web pages, so it uses less of your AI plan – and it matches the patch you actually play.
+- **The AI uses it too.** Every AI (Claude, ChatGPT and Gemini) is told to look up WoW functions, events, frame types and methods in this copy before using them, instead of guessing or searching the web. It asks GoblinAddon directly (`goblinaddon --api C_Container.GetContainerItemInfo BAG_UPDATE`, or `--search Container` when it doesn't know the exact name) and gets a few lines back: the signature and return values, an event's payload, which frame types have a method, or "deprecated – use C_X.Y" for an old name. That is a few hundred tokens instead of whole web pages, so it uses less of your AI plan, and the answer matches the patch you actually play. The lookup only reads, and GoblinAddon allows it for every AI, so it never stops to ask for permission.
 
 **Patch day**
 - Notices a new game build and checks every addon against the new API: removed functions, old names, and plain functions that are now namespaced.
@@ -42,6 +43,7 @@
 
 **Release**
 - Push and Release show exactly what will happen before anything runs: version bump, changelog entry (with an AI draft), commit, tag and push.
+- No changelog file? What you write in Release goes into the release commit, and the workflow puts it on CurseForge. Commits that are nothing for the players (e.g. only lint comments) can be marked *No release needed* – the warning goes quiet until the next commit.
 - A tag starts the addon's own release workflow and uploads to CurseForge. A built-in guide sets that up once: you add the CurseForge API token yourself as a secret on GitHub (the guide opens the right page), enter the project ID, and GoblinAddon adds the workflow.
 - Keys stay out: Push and Save version stop if a file would commit something that looks like a key or password (GitHub, OpenAI, Anthropic or Google tokens, private keys, lines like `api_key = "…"`, `.env` files …) – the key itself is never shown.
 - New addon: folder, toc, Lua, short AI rules (`AGENTS.md`) with the details in `docs/notes.md`, git and a private GitHub repo in one step. Import your existing addons from GitHub.

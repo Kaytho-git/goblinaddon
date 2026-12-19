@@ -18,7 +18,7 @@ function items(a, iface) {
     if (a.build && a.build.state === "failed") l.push([qsTr("upload failed"), qsTr("The upload of %1 to CurseForge failed on GitHub – see the log.").arg(a.build.tag), "bad"]);
     if (a.build && a.build.state === "running") l.push([qsTr("uploading"), qsTr("GitHub is uploading %1 to CurseForge …").arg(a.build.tag), "release"]);
     if (a.luacheck) l.push(["luacheck " + a.luacheck, qsTr("luacheck has %1 warnings.").arg(a.luacheck), "bad"]);
-    if (a.release && n(a.sinceTag))
+    if (a.release && n(a.sinceTag) && !a.noRelease)   // noRelease: marked as needing no release (gcpanel/norelease.py)
         l.push([qsTr("%1 unreleased").arg(n(a.sinceTag)), (n(a.sinceTag) === 1 ? qsTr("1 commit is not released yet (since %1).") : qsTr("%1 commits are not released yet (since %2).").arg(n(a.sinceTag))).arg(a.tag), "release"]);
     if (n(a.unpushed))
         l.push([qsTr("%1 not pushed").arg(n(a.unpushed)), n(a.unpushed) === 1 ? qsTr("1 commit is not pushed.") : qsTr("%1 commits are not pushed.").arg(n(a.unpushed)), "push"]);

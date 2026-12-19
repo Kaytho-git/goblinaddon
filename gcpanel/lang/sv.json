@@ -676,5 +676,10 @@
  "Check {name} against the new {base}.": "Kolla {name} mot den nya {base}.",
  "What changed – one line per entry, e.g. \"fixed: …\" (added / changed / fixed). There is no changelog file, so it goes into the release commit, and the workflow puts it on CurseForge with the other commits since the last version. Empty = only the commits.": "Vad som ändrats – en rad per post, t.ex. \"fixed: …\" (added / changed / fixed). Det finns ingen changelog-fil, så texten hamnar i släpp-commiten, och workflowen lägger den på CurseForge tillsammans med de andra commitarna sedan förra versionen. Tomt = bara commitarna.",
  "No changelog file: the text goes into the release commit, and the workflow puts it on CurseForge with the other commits since {last}.": "Ingen changelog-fil: texten hamnar i släpp-commiten, och workflowen lägger den på CurseForge tillsammans med de andra commitarna sedan {last}.",
- "the start": "början"
+ "the start": "början",
+ "1 commit since %1 needs no release.": "1 commit sedan %1 behöver inget släpp.",
+ "%1 commits since %2 need no release.": "%1 commits sedan %2 behöver inget släpp.",
+ "No release needed": "Behöver inget släpp",
+ "No release needed – a new commit brings the warning back.": "Behöver inget släpp – en ny commit tar tillbaka varningen.",
+ "Undo – it needs a release after all": "Ångra – det behöver släppas ändå"
 }

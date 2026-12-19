@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from . import adopt, ai, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, i18n, icons, importer, look, newaddon, patchreport, popdata, proc, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, wowapi, wowcheck
+from . import adopt, ai, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, i18n, icons, importer, look, newaddon, norelease, patchreport, popdata, proc, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, wowapi, wowcheck
 
 
 def dot(st):
@@ -34,6 +34,14 @@ def status_dict(addon, st):
         "luacheckText": None if st.luacheck is None else st.luacheck[1][:6000],
         "recent": [list(c) for c in st.recent], "dot": dot(st),
     }
+
+
+def _no_release(d):
+    """The unreleased commits marked as needing no release (norelease.py): no warning, and the dot is quiet when
+    nothing else is left (unpushed or changed files still count)."""
+    d["noRelease"] = norelease.quiet(d["name"], d.get("sinceTag") or [])
+    if d["noRelease"] and d.get("dot") == "warn" and not d.get("unpushed") and not d.get("tracked"):
+        d["dot"] = "ok"
 
 
 class Backend(QObject):
@@ -748,6 +756,18 @@ class Backend(QObject):
             self._baseSeenDone.emit(name)
         self._thread(work)
 
+    @Slot(str, bool)
+    def setNoRelease(self, name, on):
+        """The unreleased commits need no release (on) – or do again. Only state/norelease.json, never the repo."""
+        d = self._status.get(name)
+        if not d:
+            return
+        norelease.mark(name, d.get("sinceTag") or [], on)
+        _no_release(d)
+        if not on and d.get("sinceTag") and d.get("dot") == "ok":
+            d["dot"] = "warn"
+        self.statusChanged.emit()
+
     @Slot(str, result=str)
     def lintRows(self, name):
         """The lint warnings for the list (wowcheck.parse on the luacheck text in the status)."""
@@ -805,6 +825,7 @@ class Backend(QObject):
                     d["base"] = None
                 if d["libsMissing"]:
                     d["dot"] = "bad"
+                _no_release(d)
                 self._statusDone.emit(a.name, json.dumps(d, ensure_ascii=False))
         threading.Thread(target=work, daemon=True).start()
 

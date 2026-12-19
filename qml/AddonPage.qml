@@ -38,6 +38,9 @@ Item {
         const l = [];
         if (!addon || !addon.loaded) return l;
         if (addon.seasonal && addon.seasonal.length) l.push(qsTr("At season change, check: %1").arg(addon.seasonal.join(", ")));
+        if (addon.release && addon.noRelease && addon.sinceTag && addon.sinceTag.length)
+            l.push(addon.sinceTag.length === 1 ? qsTr("1 commit since %1 needs no release.").arg(addon.tag)
+                                               : qsTr("%1 commits since %2 need no release.").arg(addon.sinceTag.length).arg(addon.tag));
         if (!addon.repo) l.push(qsTr("Only on this computer – no GitHub."));
         else if (!addon.release) l.push(qsTr("GitHub only – no release workflow."));
         return l;
@@ -138,7 +141,7 @@ Item {
                         Text {
                             id: lineText
                             x: 17
-                            width: parent.width - x - (dropLink.visible ? dropLink.width + 16 : 0)
+                            width: parent.width - x - (dropLink.visible ? dropLink.width + 16 : 0) - (quietLink.visible ? quietLink.width + 16 : 0)
                             wrapMode: Text.Wrap
                             text: modelData[1]
                             color: "#D9E0EA"
@@ -160,6 +163,23 @@ Item {
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: page.action("dropunreleased")
+                            }
+                        }
+                        // unreleased commits that are nothing for the players (e.g. lint comments): quiet until the next commit
+                        Text {
+                            id: quietLink
+                            visible: modelData[2] === "release" && !!page.addon && !page.addon.sameAsTag && !!(page.addon.sinceTag && page.addon.sinceTag.length)
+                            anchors.right: parent.right
+                            text: qsTr("No release needed")
+                            color: quietArea.containsMouse ? accent.color : "#8B98AD"
+                            font.family: "IBM Plex Sans"
+                            font.pixelSize: G.Type.small
+                            MouseArea {
+                                id: quietArea
+                                anchors { fill: parent; margins: -4 }
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: { backend.setNoRelease(page.name, true); page.note(qsTr("No release needed – a new commit brings the warning back.")); }
                             }
                         }
                     }
@@ -227,6 +247,21 @@ Item {
                         color: "#566173"
                         font.family: "IBM Plex Sans"
                         font.pixelSize: G.Type.meta + 1
+                    }
+                }
+                Text {
+                    visible: !!(page.addon && page.addon.release && page.addon.noRelease && page.addon.sinceTag && page.addon.sinceTag.length)
+                    x: page.items.length ? 17 : 0
+                    text: qsTr("Undo – it needs a release after all")
+                    color: undoQuiet.containsMouse ? accent.color : "#566173"
+                    font.family: "IBM Plex Sans"
+                    font.pixelSize: G.Type.meta + 1
+                    MouseArea {
+                        id: undoQuiet
+                        anchors { fill: parent; margins: -4 }
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: backend.setNoRelease(page.name, false)
                     }
                 }
             }
