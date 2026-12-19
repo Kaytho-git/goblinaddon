@@ -1,4 +1,4 @@
-"""Läser registret addons.json i arbetsmappen (setup.py)."""
+"""Reads the registry addons.json in the work folder (setup.py)."""
 import json
 import os
 from dataclasses import dataclass, field
@@ -7,12 +7,12 @@ from . import setup
 
 PANEL_DIR = setup.PANEL_DIR
 STATE_DIR = setup.STATE_DIR
-WORKSPACE_DIR = None   # arbetsmappen ({workspace} i registret; äldre register: {wow-tillagg}) – sätts av configure()
+WORKSPACE_DIR = None   # the work folder ({workspace} in the registry; older registries: {wow-tillagg}) – set by configure()
 REGISTRY = None
 
 
 def configure():
-    """Läser arbetsmappen ur setup.json. False = guiden behövs."""
+    """Reads the work folder from setup.json. False = the guide is needed."""
     global WORKSPACE_DIR, REGISTRY
     WORKSPACE_DIR = setup.workspace()
     REGISTRY = setup.registry_path()
@@ -37,7 +37,7 @@ class Addon:
     release: bool = False
     seasonal: list = field(default_factory=list)
     release_commit: str = "Bump version to {version}"
-    builds_on: str = ""        # ett tillägg till någon annans addon (mappen i AddOns): läses, ändras aldrig (basedon.py)
+    builds_on: str = ""        # an add-on to someone else's addon (the folder in AddOns): read, never changed (basedon.py)
 
     @property
     def tagged(self):
@@ -65,11 +65,11 @@ def _resolve(s, paths):
     if s is None:
         return None
     return (s.replace("{AddOns}", paths["AddOns"]).replace("{workspace}", WORKSPACE_DIR)
-            .replace("{wow-tillagg}", WORKSPACE_DIR))   # äldre namn, läses fortfarande
+            .replace("{wow-tillagg}", WORKSPACE_DIR))   # older name, still read
 
 
 def load():
-    """Registret; tomt (inga addons, ingen WoW-mapp) innan guiden är klar eller om filen saknas."""
+    """The registry; empty (no addons, no WoW folder) before the guide is done or if the file is missing."""
     if not REGISTRY or not os.path.isfile(REGISTRY):
         return Registry("", "", "wow", [])
     with open(REGISTRY, encoding="utf-8") as f:

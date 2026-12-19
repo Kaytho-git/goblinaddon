@@ -1,5 +1,5 @@
-"""Ta bort osläppta commits som inte ändrar något: bara när filerna är som i taggen, även på "GitHub" (ett
-lokalt bart repo som origin), och aldrig om GitHub har något som datorn saknar."""
+"""Remove unreleased commits that change nothing: only when the files are as in the tag, also on "GitHub" (a
+local bare repo as origin), and never if GitHub has something the computer lacks."""
 import dataclasses
 import os
 
@@ -37,7 +37,7 @@ def test_test_and_undo_are_removed_everywhere(workspace, tmp_path):
     assert p.ok, p.blockers
     assert any("force" in w for w in p.warnings)
     tag = git(a.workdir, "rev-parse", "v1.0.0^{commit}")
-    assert git(remote, "rev-parse", "main") != tag                         # planen ändrar inget
+    assert git(remote, "rev-parse", "main") != tag                         # the plan changes nothing
     release.execute(p, a)
     assert git(a.workdir, "rev-parse", "HEAD") == tag
     assert git(remote, "rev-parse", "main") == tag
@@ -58,7 +58,7 @@ def test_stops_when_github_has_more(workspace, tmp_path):
     orig = open(os.path.join(a.workdir, "Ahead.lua")).read()
     _commit(a, orig + "-- x\n", "Test")
     _commit(a, orig, "Undo")
-    # någon annan dator har pushat något som den här inte har
+    # another computer has pushed something this one does not have
     other = str(tmp_path / "other")
     git(str(tmp_path), "clone", "-q", remote, other)
     git(other, "config", "user.name", "o")

@@ -1,5 +1,5 @@
-"""luacheck som följer med programmet (gcpanel/luacheck_run.py: vendor/luacheck i Lua 5.4 via lupa). Samma utdata
-som programmet luacheck – anroparna (gitinfo, editor, apicheck) märker ingen skillnad."""
+"""The luacheck bundled with the program (gcpanel/luacheck_run.py: vendor/luacheck in Lua 5.4 via lupa). The same output
+as the luacheck program – the callers (gitinfo, editor, apicheck) notice no difference."""
 import os
 import shutil
 import subprocess
@@ -31,7 +31,7 @@ end)
 
 @pytest.fixture
 def addon(tmp_path, monkeypatch):
-    monkeypatch.setattr(proc, "_HAS_LUPA", True)   # alltid den inbyggda, även om datorn har en egen luacheck
+    monkeypatch.setattr(proc, "_HAS_LUPA", True)   # always the built-in one, even if the computer has its own luacheck
     w = str(tmp_path / "Min")
     write(os.path.join(w, ".luacheckrc"), LUACHECKRC)
     write(os.path.join(w, "Core.lua"), CORE)
@@ -55,13 +55,13 @@ def test_folder_with_luacheckrc(addon):
     code, out = run([".", "--formatter", "plain", "--codes", "-q"], addon.workdir)
     assert code == 1
     assert out == ["Core.lua:3:7: (W211) unused variable 'unused'",
-                   "Core.lua:6:22: (W113) accessing undefined variable 'GetTime'"]   # Libs/ och Locales/211 bort
+                   "Core.lua:6:22: (W113) accessing undefined variable 'GetTime'"]   # Libs/ and Locales/211 removed
 
 
 def test_stdin_ranges_count_characters(tmp_path):
     code, out = run(["-", "--filename", "a.lua", "--formatter", "plain", "--codes", "--ranges", "--no-config"],
                     str(tmp_path), 'print("åäö", y)\n')
-    assert out == ["a.lua:1:14-14: (W113) accessing undefined variable 'y'"]   # kolumner i tecken: åäö = 3
+    assert out == ["a.lua:1:14-14: (W113) accessing undefined variable 'y'"]   # columns in characters: åäö = 3
 
 
 def test_syntax_only(tmp_path):
@@ -71,7 +71,7 @@ def test_syntax_only(tmp_path):
     assert code == 2 and out == ["Bad.lua:2:1: (E011) expected expression near <eof>"]
 
 
-# ── anroparna använder den inbyggda ──
+# ── the callers use the built-in one ──
 def test_gitinfo_luacheck(addon):
     n, text = gitinfo.luacheck(addon)
     assert n == 2 and "GetTime" in text
@@ -97,7 +97,7 @@ def test_argv_bundled(monkeypatch):
 
 
 def test_argv_frozen_program(monkeypatch):
-    """Färdigbyggt (PyInstaller): programmet självt med --luacheck (goblinaddon.py) – ingen separat Python."""
+    """Prebuilt (PyInstaller): the program itself with --luacheck (goblinaddon.py) – no separate Python."""
     monkeypatch.setattr(proc.sys, "frozen", True, raising=False)
     monkeypatch.setattr(proc.sys, "executable", "C:\\Program Files\\GoblinAddon\\GoblinAddon.exe")
     assert proc.luacheck_argv() == ["C:\\Program Files\\GoblinAddon\\GoblinAddon.exe", "--luacheck"]
@@ -118,7 +118,7 @@ def test_goblinaddon_luacheck_entry():
     assert r.returncode == 0 and r.stdout.startswith("Luacheck: 1.2.0")
 
 
-@pytest.mark.skipif(not shutil.which("luacheck"), reason="ingen luacheck installerad att jämföra med")
+@pytest.mark.skipif(not shutil.which("luacheck"), reason="no luacheck installed to compare with")
 @pytest.mark.parametrize("args", [[".", "--formatter", "plain", "--codes", "-q"],
                                   [".", "--no-config", "--only", "0", "--formatter", "plain", "--codes"]])
 def test_same_as_installed_luacheck(addon, args):
@@ -127,7 +127,7 @@ def test_same_as_installed_luacheck(addon, args):
     assert own == (real.returncode, real.stdout.splitlines())
 
 
-# ── Inställningarna säger till när lupa saknas (proc.lupa_hint) ──
+# ── The settings say so when lupa is missing (proc.lupa_hint) ──
 
 def test_hint_empty_with_lupa(monkeypatch):
     monkeypatch.setattr(proc, "_HAS_LUPA", True)
@@ -155,7 +155,7 @@ def test_pip_command_short_name_when_in_path(monkeypatch, tmp_path):
     monkeypatch.setattr(proc.sys, "executable", str(exe))
     monkeypatch.setattr(proc.shutil, "which", lambda n: str(exe) if n == "python3" else None)
     assert proc.pip_command("lupa") == "python3 -m pip install lupa"
-    # en annan Python i PATH → hela sökvägen, så paketet hamnar i rätt Python
+    # another Python in PATH → the full path, so the package ends up in the right Python
     monkeypatch.setattr(proc.shutil, "which", lambda n: "/usr/bin/python3")
     assert proc.pip_command("lupa") == f"{exe} -m pip install lupa"
 
@@ -163,7 +163,7 @@ def test_pip_command_short_name_when_in_path(monkeypatch, tmp_path):
 def test_pip_command_windows(monkeypatch):
     import ntpath
     monkeypatch.setattr(proc.sys, "platform", "win32")
-    monkeypatch.setattr(proc.os, "path", ntpath)   # Windows sökvägsregler (\\) även när testet körs på Linux
+    monkeypatch.setattr(proc.os, "path", ntpath)   # Windows path rules (\\) even when the test runs on Linux
     exe = r"C:\Program Files\Python313\python.exe"
     monkeypatch.setattr(proc.sys, "executable", exe)
     monkeypatch.setattr(proc.shutil, "which", lambda n: None)

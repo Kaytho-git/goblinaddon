@@ -1,4 +1,4 @@
-"""Push och Spara version stoppar för filer som ser ut som eller innehåller en nyckel – och visar aldrig nyckeln."""
+"""Push and Save version stop for files that look like or contain a key – and never show the key."""
 import os
 
 from gcpanel import keyguard, newaddon, registry, release
@@ -25,7 +25,7 @@ def test_push_and_save_stop(workspace):
     a = registry.load().get("Keys")
     with open(os.path.join(a.workdir, "Keys.lua"), "a") as f:
         f.write(f"local t = '{FAKE_GH}'\n")
-    p = release.push_plan(a, "Oops")          # utan GitHub = Spara version
+    p = release.push_plan(a, "Oops")          # without GitHub = Save version
     assert not p.ok and any("Keys.lua" in b for b in p.blockers)
     assert FAKE_GH not in release.describe(p, a)
     with open(os.path.join(a.workdir, "Keys.lua"), "w") as f:

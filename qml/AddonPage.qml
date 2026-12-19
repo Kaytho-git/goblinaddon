@@ -1,9 +1,9 @@
-// Addonsidan (variant B, dec 2026): rubriken med Push/Släpp, läget i en mening (bara när något avviker), och
-// flikarna Chatt (Claude, en session per addon och programstart; äldre under Historik), Filer (FileList), Commits (de senaste, med
-// osläppt/ej pushad utmärkt) och Ändringar (de tre senaste commitarna med diff). Inga ramar, lugnt.
-// Läget (backend.workMode, ett val för hela fönstret): "Skapa med AI" = Chatt först (som ovan; Filer för att öppna och
-// ändra själv); "Koda själv" = fliken Editor (fillistan som smal kolumn + editorn), Commits, Ändringar – med AI
-// inkopplad (backend.aiConnected) står chatten till höger om editorn, utan AI finns ingen chatt.
+// The addon page (variant B, Dec 2026): the heading with Push/Release, the state in one sentence (only when something deviates), and
+// the tabs Chat (Claude, one session per addon and program start; older ones under History), Files (FileList), Commits (the latest, with
+// unreleased/not pushed marked) and Changes (the three latest commits with diff). No frames, calm.
+// The mode (backend.workMode, one choice for the whole window): "Create with AI" = Chat first (as above; Files to open and
+// change things yourself); "Code yourself" = the Editor tab (the file list as a narrow column + the editor), Commits, Changes – with AI
+// connected (backend.aiConnected) the chat is to the right of the editor, without AI there is no chat.
 import QtQuick
 import "Goblin" as G
 import "status.js" as S
@@ -15,14 +15,14 @@ Item {
     property bool running: false
     property string interfaceNo
     property string icon
-    property string tab: backend.workMode === "code" ? "files" : "chat"   // chat | files (Filer/Editor) | commits | diff
-    readonly property bool coding: backend.workMode === "code"   // Koda själv: editorn är huvudvyn
-    readonly property bool canSideChat: coding && backend.aiConnected   // Koda själv med AI: chatten kan visas bredvid editorn
-    readonly property bool sideChat: canSideChat && backend.sideChatOpen   // … och är utfälld
+    property string tab: backend.workMode === "code" ? "files" : "chat"   // chat | files (Files/Editor) | commits | diff
+    readonly property bool coding: backend.workMode === "code"   // Code yourself: the editor is the main view
+    readonly property bool canSideChat: coding && backend.aiConnected   // Code yourself with AI: the chat can be shown beside the editor
+    readonly property bool sideChat: canSideChat && backend.sideChatOpen   // … and is expanded
     function showSideChat() { if (canSideChat && !backend.sideChatOpen) backend.setSideChatOpen(true); }
-    property bool viewing: false     // fliken Filer visar en fil (FileView) i stället för listan
-    readonly property bool unsaved: fileView.dirty   // något i editorn är inte sparat (Main frågar vid stängning)
-    signal closeWindow()             // efter Spara/Släng när fönstret skulle stängas
+    property bool viewing: false     // the Files tab shows a file (FileView) instead of the list
+    readonly property bool unsaved: fileView.dirty   // something in the editor is not saved (Main asks on close)
+    signal closeWindow()             // after Save/Throw away when the window was about to close
     signal action(string what)      // push | release | history
     signal note(string text)
 
@@ -31,9 +31,9 @@ Item {
     readonly property var items: S.items(addon, interfaceNo)
     readonly property var sinceSet: addon && addon.sinceTag ? addon.sinceTag.map(c => c[0]) : []
     readonly property var unpushedSet: addon && addon.unpushed ? addon.unpushed.map(c => c[0]) : []
-    // Lua-felen från spelet (BugSack, backend.bugs): nyast först
+    // the Lua errors from the game (BugSack, backend.bugs): newest first
     readonly property var bugList: (JSON.parse(backend.bugs))[name] || []
-    // det som alltid gäller men inte är något att göra
+    // what always applies but is nothing to act on
     readonly property var extras: {
         const l = [];
         if (!addon || !addon.loaded) return l;
@@ -81,12 +81,12 @@ Item {
             id: headBtns
             anchors { right: parent.right; verticalCenter: bigIcon.verticalCenter }
             spacing: 6
-            Btn {   // uppladdningen på GitHub misslyckades: loggen (package.build_status)
+            Btn {   // the upload on GitHub failed: the log (package.build_status)
                 visible: !!(page.addon && page.addon.build && page.addon.build.state === "failed")
                 text: qsTr("Upload log")
                 onClicked: backend.openUrl(page.addon.build.url)
             }
-            Btn {   // det spelarna får, som zip (package.zip_plan)
+            Btn {   // what the players get, as a zip (package.zip_plan)
                 visible: !!(page.addon && page.addon.loaded)
                 text: qsTr("Zip …")
                 onClicked: page.action("zip")
@@ -103,7 +103,7 @@ Item {
                        : page.unpushedSet.length > 0 && !(page.addon && page.addon.release && page.sinceSet.length)
                 onClicked: page.action("push")
             }
-            Btn {   // CurseForge-guiden: repo på GitHub men inget släpp än
+            Btn {   // the CurseForge guide: repo on GitHub but no release yet
                 visible: !!(page.addon && page.addon.loaded && page.addon.repo && !page.addon.release)
                 text: qsTr("CurseForge …")
                 onClicked: page.action("curseforge")
@@ -116,7 +116,7 @@ Item {
             }
         }
 
-        // ── läget: en ruta när något avviker, annars bara de stilla raderna ──
+        // ── the state: a box when something deviates, otherwise only the quiet lines ──
         Rectangle {
             id: banner
             anchors { top: bigIcon.bottom; topMargin: 16; left: parent.left; right: parent.right }
@@ -145,7 +145,7 @@ Item {
                             font.family: "IBM Plex Sans"
                             font.pixelSize: G.Type.small
                         }
-                        // osläppta commits som inte ändrar något (ett test + dess ångring): kan tas bort
+                        // unreleased commits that change nothing (a test + its revert): can be removed
                         Text {
                             id: dropLink
                             visible: modelData[2] === "release" && !!page.addon && !!page.addon.sameAsTag
@@ -164,7 +164,7 @@ Item {
                         }
                     }
                 }
-                // tillägg: originalet har uppdaterats (basedon.py) – kolla med AI:n eller markera som kollat
+                // add-on: the original has been updated (basedon.py) – check with the AI or mark as checked
                 Row {
                     visible: !!(page.addon && page.addon.base && page.addon.base.changed)
                     x: 17
@@ -182,7 +182,7 @@ Item {
                         onClicked: backend.baseSeen(page.name)
                     }
                 }
-                // felen från spelet: de tre senaste, och vad man kan göra
+                // the errors from the game: the three latest, and what can be done
                 Column {
                     visible: page.bugList.length > 0
                     x: 17
@@ -204,7 +204,7 @@ Item {
                         spacing: 8
                         topPadding: 4
                         Btn {
-                            visible: !page.coding || backend.aiConnected   // Koda själv utan AI: ingen AI att fråga
+                            visible: !page.coding || backend.aiConnected   // Code yourself without AI: no AI to ask
                             primary: true
                             enabledState: !page.running
                             text: qsTr("Ask %1 to look at it").arg(backend.aiName)
@@ -265,7 +265,7 @@ Item {
                     }
                 }
             }
-            // chattens val till höger om flikarna
+            // the chat's options to the right of the tabs
             Row {
                 visible: (page.tab === "chat" && !page.coding) || (page.tab === "files" && page.sideChat)
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: -1 }
@@ -277,13 +277,13 @@ Item {
                     onClicked: { backend.newChat(page.name); page.note(qsTr("New chat – the previous one is under History.")); }
                 }
                 Btn { text: qsTr("History"); onClicked: page.action("history") }
-                Btn {   // Koda själv: fäll ihop chatten så editorn får platsen
+                Btn {   // Code yourself: collapse the chat so the editor gets the space
                     visible: page.sideChat
                     text: qsTr("Hide chat") + "  ›"
                     onClicked: backend.setSideChatOpen(false)
                 }
             }
-            Btn {   // Koda själv med chatten ihopfälld: fäll ut den
+            Btn {   // Code yourself with the chat collapsed: expand it
                 visible: page.tab === "files" && page.canSideChat && !page.sideChat
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: -1 }
                 text: "‹  " + (page.running ? qsTr("Chat (working …)") : qsTr("Chat"))
@@ -291,14 +291,14 @@ Item {
             }
         }
 
-        // ── Chatt: en egen inramad yta (användaren 18 dec – skilja chatten från resten), skrivfältet längst ner i ramen ──
+        // ── Chat: its own framed area (the user 18 Dec – set the chat apart from the rest), the input field at the bottom of the frame ──
         Rectangle {
             id: chatArea
             visible: (page.tab === "chat" && !page.coding) || (page.tab === "files" && page.sideChat)
-            // Koda själv med AI: en kolumn till höger om editorn
+            // Code yourself with AI: a column to the right of the editor
             anchors { top: tabs.bottom; topMargin: 14; right: parent.right; bottom: parent.bottom }
             width: page.sideChat ? Math.max(280, Math.min(420, parent.width * 0.3)) : parent.width
-            radius: 4   // litet: skrivfältets fyrkantiga hörn ska inte sticka ut
+            radius: 4   // small: the input field's square corners must not stick out
             color: "#0C1017"
             border.width: 1
             border.color: field.field.activeFocus ? "#2A3445" : "#1B2331"
@@ -354,7 +354,7 @@ Item {
             }
             Scroll { flick: list }
 
-            // tomt: en rad om vad chatten är
+            // empty: one line about what the chat is
             Text {
                 visible: page.chat.length === 0 && !page.running
                 anchors.centerIn: list
@@ -395,7 +395,7 @@ Item {
             }
         }
 
-        // ── Filer (vad toc-filerna laddar) och läsvyn för en fil ──
+        // ── Files (what the toc files load) and the read view for a file ──
         FileList {
             id: fileList
             visible: page.tab === "files" && (page.coding || !page.viewing)
@@ -416,13 +416,13 @@ Item {
                     page.action("replace:" + params);
             }
         }
-        Rectangle {   // Koda själv: strecket mellan fillistan och editorn
+        Rectangle {   // Code yourself: the divider between the file list and the editor
             visible: page.tab === "files" && page.coding
             anchors { top: tabs.bottom; left: fileList.right; leftMargin: 12; bottom: parent.bottom }
             width: 1
             color: "#161D29"
         }
-        Text {   // Koda själv utan öppen fil
+        Text {   // Code yourself without an open file
             visible: page.tab === "files" && page.coding && !page.viewing
             anchors { top: tabs.bottom; topMargin: 24; left: fileList.right; leftMargin: 36; right: page.sideChat ? chatArea.left : parent.right; rightMargin: 16 }
             wrapMode: Text.WordWrap
@@ -463,7 +463,7 @@ Item {
                 width: commitList.width - 12
                 height: 40
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#141A24" }
-                // högerklick: Tillbaka till den här versionen (inte på den senaste – den är redan den som gäller)
+                // right-click: Back to this version (not on the latest – it is already the one in effect)
                 MouseArea {
                     id: crArea
                     anchors.fill: parent
@@ -552,7 +552,7 @@ Item {
             onPicked: (id) => page.action(id)
         }
 
-        // ── Ändringar (git log -p, de tre senaste) ──
+        // ── Changes (git log -p, the three latest) ──
         RichView {
             id: diffView
             visible: page.tab === "diff"
@@ -564,8 +564,8 @@ Item {
         }
     }
 
-    // en fil ur listan (eller "file:" från Main): är något osparat i en annan fil frågar editorn först
-    // line = till den raden (sökträff), 0 = där man var
+    // a file from the list (or "file:" from Main): if something is unsaved in another file the editor asks first
+    // line = to that line (search hit), 0 = where you were
     function openFile(path, line) {
         if (fileView.name === page.name && fileView.path === path && fileView.info) {
             page.showFile(page.name, path);
@@ -582,12 +582,12 @@ Item {
         fileView.nextLine = line || 0;
         page.showFile(page.name, path);
     }
-    Shortcut {   // utanför editorn (i editorn skickar Monaco markeringen med, GA:findall)
+    Shortcut {   // outside the editor (in the editor Monaco sends the selection along, GA:findall)
         sequence: "Ctrl+Shift+F"
         enabled: page.visible && !fileView.activeFocus
         onActivated: page.searchAll("")
     }
-    // Ctrl+Shift+F: sök i alla filer (fillistan syns: i Skapa med AI byts editorn mot listan)
+    // Ctrl+Shift+F: search all files (the file list shows: in Create with AI the editor is swapped for the list)
     function searchAll(text) {
         page.tab = "files";
         if (!page.coding && fileView.dirty)
@@ -604,7 +604,7 @@ Item {
         if (!(fileView.name === n && fileView.path === path && fileView.info))
             fileView.open(n, path);
     }
-    // till filen i editorn (en annan addon om den hör dit)
+    // to the file in the editor (another addon if it belongs there)
     function goToEditor() {
         if (fileView.name !== page.name)
             page.action("goto:" + fileView.name);
@@ -634,21 +634,21 @@ Item {
         function onRecentReady(n, h) { if (n === page.name) { diffView.html = h; diffView.toTop(); } }
     }
     onTabChanged: {
-        if (coding && tab === "chat") {   // Koda själv har ingen egen chattflik (med AI står chatten bredvid editorn)
+        if (coding && tab === "chat") {   // Code yourself has no chat tab of its own (with AI the chat is beside the editor)
             tab = "files";
             return;
         }
         loadDiff();
         if (tab === "chat") field.field.forceActiveFocus();
     }
-    onAddonChanged: {   // läget lästes om: filerna kan ha ändrats
+    onAddonChanged: {   // the state was reread: the files may have changed
         loadDiff();
         if (tab === "files") { fileList.load(true); if (viewing) fileView.reload(); }
     }
-    // läget bytt: huvudvyn (Chatt ↔ Editor) först
+    // mode switched: the main view (Chat ↔ Editor) first
     onCodingChanged: if (tab === "chat" || tab === "files") tab = coding ? "files" : "chat"
     onNameChanged: {
-        viewing = fileView.dirty && fileView.name === name;   // osparat ligger kvar tills man kommer tillbaka
+        viewing = fileView.dirty && fileView.name === name;   // unsaved stays until you come back
         list.atEnd = true;
         Qt.callLater(list.positionViewAtEnd);
         commitList.positionViewAtBeginning();

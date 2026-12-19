@@ -1,5 +1,5 @@
-"""Backend för Qt/QML-fönstret: registret, status per addon och glaset. Logiken ligger i de andra
-modulerna (gitinfo, release, newaddon, claude_run …) – här bara det QML behöver."""
+"""Backend for the Qt/QML window: the registry, status per addon and the glass. The logic lives in the other
+modules (gitinfo, release, newaddon, claude_run …) – only what QML needs is here."""
 import json
 import os
 import re
@@ -14,7 +14,7 @@ from . import adopt, ai, basedon, apicalls, apicheck, bugs, build, changelog, ch
 
 
 def dot(st):
-    """ok / warn / bad för menyns prick."""
+    """ok / warn / bad for the menu's dot."""
     if st.error or st.behind or st.toc_missing or (st.luacheck and st.luacheck[0] != 0):
         return "bad"
     if st.since_tag or st.unpushed or st.tracked:
@@ -39,58 +39,58 @@ def status_dict(addon, st):
 class Backend(QObject):
     statusChanged = Signal()
     busyChanged = Signal()
-    _statusDone = Signal(str, str)   # från arbetstråden: namn, json (körs i GUI-tråden)
+    _statusDone = Signal(str, str)   # from the worker thread: name, json (runs in the GUI thread)
     chatChanged = Signal()
     runningChanged = Signal()
-    _chatAdd = Signal(str, str, str)           # från Claude-tråden: addon, sort, text
+    _chatAdd = Signal(str, str, str)           # from the Claude thread: addon, kind, text
     _runDone = Signal(str, object, object, str)
     planReady = Signal(int, str)     # token, json {ok, html, text}
     planDone = Signal(int, str)      # token, json {ok, html}
-    suggestDone = Signal(str, str, str)   # addon, utkast, fel
+    suggestDone = Signal(str, str, str)   # addon, draft, error
     recentReady = Signal(str, str)   # addon, html
     filesReady = Signal(str, str)    # addon, json (tocfiles.files)
-    fileReady = Signal(str, str, str)   # addon, fil, json (editor.read)
+    fileReady = Signal(str, str, str)   # addon, file, json (editor.read)
     editorChanged = Signal()
-    workModeChanged = Signal()           # också "AI inkopplad" (aiConnected)           # läget: "ai" (Skapa med AI – chatten först) | "code" (Koda själv – editorn först)
-    fileShown = Signal(str, str)      # addon, fel ("" = ok) från showInFolder
-    fileSaved = Signal(str, str, str)  # addon, fil, json (editor.save)
-    problemsReady = Signal(str, str, int, str)  # addon, fil, textens version i editorn, json (editor.lint + bug_marks)
-    searchReady = Signal(str, int, str)   # addon, sökningens nummer, json (search.find)
-    symbolsReady = Signal(str, str, str)  # addon, fil, json (symbols.table: addonens egna funktioner för editorn)
+    workModeChanged = Signal()           # also "AI connected" (aiConnected)           # mode: "ai" (Create with AI – chat first) | "code" (Code yourself – editor first)
+    fileShown = Signal(str, str)      # addon, error ("" = ok) from showInFolder
+    fileSaved = Signal(str, str, str)  # addon, file, json (editor.save)
+    problemsReady = Signal(str, str, int, str)  # addon, file, the text's version in the editor, json (editor.lint + bug_marks)
+    searchReady = Signal(str, int, str)   # addon, search number, json (search.find)
+    symbolsReady = Signal(str, str, str)  # addon, file, json (symbols.table: the addon's own functions for the editor)
     patchLineChanged = Signal()
     addonAdded = Signal(str)
     iconsChanged = Signal()
     activityChanged = Signal()
     fetchedChanged = Signal()
     aiChanged = Signal()
-    _modelsDone = Signal(bool)           # från tråden: modellistorna (ai.refresh_models) lästa (True = någon ändrades)
+    _modelsDone = Signal(bool)           # from the thread: the model lists (ai.refresh_models) read (True = one of them changed)
     lookChanged = Signal()
     _iconsDone = Signal(str)
     setupChanged = Signal()
     languageChanged = Signal()
     bugsChanged = Signal()
-    _bugsDone = Signal(str, object)   # från tråden: json {addon: [fel]}, filernas stämpel
-    _buildDone = Signal(str, int, int)   # från tråden: version, interface, antal addons som saknar det
-    newBuild = Signal(str)               # ny patch medan fönstret är öppet: kort text till win.say
-    apiCheckChanged = Signal()           # API-kollen/AI-rapporten (patchrutan)
-    _apiDone = Signal(object, bool)      # från tråden: resultatet, notis efteråt
-    _reportDone = Signal(object, str)    # från AI-tråden: result-händelsen, fel
+    _bugsDone = Signal(str, object)   # from the thread: json {addon: [errors]}, the files' stamp
+    _buildDone = Signal(str, int, int)   # from the thread: version, interface, number of addons missing it
+    newBuild = Signal(str)               # new patch while the window is open: short text for win.say
+    apiCheckChanged = Signal()           # the API check/the AI report (the patch box)
+    _apiDone = Signal(object, bool)      # from the thread: the result, notify afterwards
+    _reportDone = Signal(object, str)    # from the AI thread: the result event, error
     _reportStep = Signal(str)
-    _notifyOpen = Signal(str)            # från notisens tråd: aktiveringstoken
-    openPatch = Signal()                 # klick på notisen → fönstret fram + patchrutan
-    wowapiChanged = Signal()             # indexet (wowapi.py) är nytt eller hämtas/hämtat
-    apiData = Signal(str)                # utdraget till editorn (wowapi.editor_json), "" = inget index
+    _notifyOpen = Signal(str)            # from the notification's thread: activation token
+    openPatch = Signal()                 # click on the notification → window to the front + the patch box
+    wowapiChanged = Signal()             # the index (wowapi.py) is new or is being/has been fetched
+    apiData = Signal(str)                # the extract for the editor (wowapi.editor_json), "" = no index
     _wowapiDone = Signal(str)
     setupScanned = Signal(str)   # json {wow: [...], tools: {...}}
     loginChecked = Signal(str, str)   # program, json setup.login_status
-    importScanned = Signal(str)  # json importer.scan() eller {error}
-    adoptScanned = Signal(str)   # json [adopt.candidates()] eller {error}
-    baseScanned = Signal(str)    # json [{folder, title}] – Ny addon → Bygger på …
-    _baseReady = Signal(str, str)    # från tråden: addon, frågan till AI:n
+    importScanned = Signal(str)  # json importer.scan() or {error}
+    adoptScanned = Signal(str)   # json [adopt.candidates()] or {error}
+    baseScanned = Signal(str)    # json [{folder, title}] – New addon → Builds on …
+    _baseReady = Signal(str, str)    # from the thread: addon, the question for the AI
     _baseSeenDone = Signal(str)
-    _ciDone = Signal(str, object)   # från tråden: addon, package.build_status (uppladdningen på GitHub)
-    updateChanged = Signal()     # uppdateringen av GoblinAddon själv (update.py): kollad / kollas
-    updateFound = Signal(str)    # något nytt hittades nu (kort text till win.say)
+    _ciDone = Signal(str, object)   # from the thread: addon, package.build_status (the upload on GitHub)
+    updateChanged = Signal()     # the update of GoblinAddon itself (update.py): checked / being checked
+    updateFound = Signal(str)    # something new was found just now (short text for win.say)
     updateApplied = Signal(str)  # json {ok, log, pip}
     _updateDone = Signal(object)
 
@@ -98,38 +98,38 @@ class Backend(QObject):
         super().__init__()
         self._load_registry()
         self._busy = set()
-        self._builds = {}       # addon → package.build_status (senaste uppladdningen på GitHub)
+        self._builds = {}       # addon → package.build_status (the latest upload on GitHub)
         self._ciDone.connect(self._on_ci)
         self._baseReady.connect(self._on_base_ready)
         self._baseSeenDone.connect(self.refresh_one)
         self._statusDone.connect(self._on_status)
-        # chatten: pågående session per addon (fönstret), allt annat är Historik i state/chats/
-        self._open = set()      # addons vars pågående session har fått sin rubrik i filen
-        self._started = set()   # addons som fått en ny Claude-session den här programstarten
+        # the chat: current session per addon (the window), everything else is History in state/chats/
+        self._open = set()      # addons whose current session has got its heading in the file
+        self._started = set()   # addons that got a new Claude session during this program start
         self._runs = {}
         self._finished = {}
         self._chatAdd.connect(self.chatAdd)
         self._runDone.connect(self._on_run_done)
         self._icons = {}
         self._iconsDone.connect(self._on_icons)
-        self._activity = {}      # addon → {"since": ms, "last": text} medan Claude arbetar
+        self._activity = {}      # addon → {"since": ms, "last": text} while Claude is working
         self._fetching = False
-        self._fetched = 0        # ms, senaste lyckade hämtning från GitHub (0 = inte den här starten)
+        self._fetched = 0        # ms, latest successful fetch from GitHub (0 = not during this start)
         self._patch_total = 0
-        self._plan = None        # (token, plan, addon) – den senast visade planen, den enda som kan köras
+        self._plan = None        # (token, plan, addon) – the plan shown last, the only one that can run
         self._token = 0
-        self._queue = []         # patchkollen: addons kvar
+        self._queue = []         # the patch check: addons left
         self._patch_line = ""
         self.win = None
         self.engine = None
-        # Lua-felen från spelet (BugSack): filen bevakas, läses i en tråd när den ändrats
+        # the Lua errors from the game (BugSack): the file is watched, read in a thread when it has changed
         self._bugs = {}
         self._bugs_stamp = None
         self._bugsDone.connect(self._on_bugs)
         self._bugs_timer = QTimer(self)
         self._bugs_timer.setInterval(3000)
         self._bugs_timer.timeout.connect(self._check_bugs)
-        # spelets build (.build.info): samma timer, notis vid ny patch (build.py)
+        # the game's build (.build.info): same timer, notification on a new patch (build.py)
         self._build_stamp = None
         self._buildDone.connect(self._on_build)
         self._lacking = 0
@@ -146,13 +146,13 @@ class Backend(QObject):
         self._bugs_timer.start()
         QTimer.singleShot(0, self._check_bugs)
         QTimer.singleShot(0, self._check_build)
-        self.look_check = None   # look.install(engine): läser om accent/look direkt efter ett val
-        # WoW:s API för editorn (wowapi.py): hämtas/kopieras i en tråd vid start, var 6:e timme och efter patchen
+        self.look_check = None   # look.install(engine): rereads accent/look right after a choice
+        # WoW's API for the editor (wowapi.py): fetched/copied in a thread at start, every 6 hours and after the patch
         self._wowapi_running = False
         self._wowapi_error = ""
         self._api_json = None
         self._search_seq = 0
-        self._last_syms = {}     # (addon, fil) → senaste symbols.table som skickats till editorn
+        self._last_syms = {}     # (addon, file) → latest symbols.table sent to the editor
         self._wowapiDone.connect(self._on_wowapi)
         self._wowapi_timer = QTimer(self)
         self._wowapi_timer.setInterval(6 * 3600 * 1000)
@@ -161,10 +161,10 @@ class Backend(QObject):
         QTimer.singleShot(4000, self._start_wowapi)
         self._update = {}            # update.check()
         self._update_checking = False
-        self._update_seen = set()    # det som redan sagts till om (en gång per nytt)
+        self._update_seen = set()    # what has already been announced (once per new thing)
         self._updateDone.connect(self._on_update)
         self._update_timer = QTimer(self)
-        self._update_timer.setInterval(3 * 3600 * 1000)   # var tredje timme, och vid start (start_update_checks)
+        self._update_timer.setInterval(3 * 3600 * 1000)   # every third hour, and at start (start_update_checks)
         self._update_timer.timeout.connect(self.checkUpdate)
 
     def _load_registry(self):
@@ -175,7 +175,7 @@ class Backend(QObject):
                                  "workdir": a.workdir, "repo": a.repo} for a in self.reg.addons}
         self._chats = {a.name: [] for a in self.reg.addons}
 
-    # ── språket (i18n.py): byts direkt, QML:s qsTr räknas om ──
+    # ── the language (i18n.py): switched at once, QML's qsTr is re-evaluated ──
     @Property(str, notify=languageChanged)
     def languages(self):
         return json.dumps({"current": i18n.language(), "list": i18n.LANGUAGES}, ensure_ascii=False)
@@ -186,10 +186,10 @@ class Backend(QObject):
         if self.engine:
             self.engine.retranslate()
         self.languageChanged.emit()
-        self.setupChanged.emit()   # wowLine m.m. kommer från Python
+        self.setupChanged.emit()   # wowLine etc. come from Python
         self.aiChanged.emit()
 
-    # ── inställningarna och guiden vid första starten (setup.py) ──
+    # ── the settings and the guide at first start (setup.py) ──
     @Property(bool, notify=setupChanged)
     def setupNeeded(self):
         return not registry.REGISTRY
@@ -210,7 +210,7 @@ class Backend(QObject):
 
     @Slot()
     def setupScan(self):
-        """Letar efter WoW och kollar git/claude/gh i en tråd → setupScanned."""
+        """Looks for WoW and checks git/claude/gh in a thread → setupScanned."""
         def work():
             try:
                 cur = self.reg.wow_root
@@ -226,7 +226,7 @@ class Backend(QObject):
         path = QUrl(path).toLocalFile() if path.startswith("file:") else path
         path = path.rstrip("/\\")
         if os.path.basename(path).startswith("_") and setup.is_wow(os.path.dirname(path)):
-            path = os.path.dirname(path)   # valde _retail_ i stället för WoW-mappen
+            path = os.path.dirname(path)   # picked _retail_ instead of the WoW folder
         return json.dumps({"path": path, "ok": setup.is_wow(path),
                            "addons": os.path.isdir(setup.addons_dir(path))}, ensure_ascii=False)
 
@@ -236,7 +236,7 @@ class Backend(QObject):
 
     @Slot(str, str, bool, str, result=str)
     def setupFinish(self, wow_root, workspace, github, provider):
-        """Guiden klar: sparar, skapar arbetsmapp/register, AI-valet ("none" = utan AI), läser om allt."""
+        """Guide finished: saves, creates work folder/registry, the AI choice ("none" = without AI), rereads everything."""
         try:
             done = setup.finish(wow_root, workspace, github)
         except Exception as e:  # noqa: BLE001
@@ -254,7 +254,7 @@ class Backend(QObject):
 
     @Slot(str, result=str)
     def setWow(self, wow_root):
-        """Inställningar: byt WoW-mapp i registret."""
+        """Settings: change the WoW folder in the registry."""
         try:
             if not setup.is_wow(wow_root):
                 raise ValueError(i18n.t("Not a WoW folder (no .build.info)."))
@@ -266,19 +266,19 @@ class Backend(QObject):
 
     @Slot(bool)
     def setGithub(self, on):
-        """Inställningar: GitHub för nya addons (befintliga behåller sitt)."""
+        """Settings: GitHub for new addons (existing ones keep theirs)."""
         user = setup.github_login_now() if on else None
         setup.save(github="gh" if on else "local", **({"github_user": user} if user else {}))
         self.setupChanged.emit()
 
     @Slot(str)
     def openLogin(self, tool):
-        """Öppnar en terminal med inloggningen (gh auth login, claude auth login, codex login …)."""
+        """Opens a terminal with the login (gh auth login, claude auth login, codex login …)."""
         cmd = setup.login_command(tool)
         if cmd:
             setup.open_terminal(cmd)
 
-    # ── Hämta mina addons från GitHub (importer.py): läs → välj → planen ──
+    # ── Fetch my addons from GitHub (importer.py): read → choose → the plan ──
     @Slot()
     def importScan(self):
         def work():
@@ -292,7 +292,7 @@ class Backend(QObject):
 
     @Slot()
     def adoptScan(self):
-        """Lägg till befintlig addon: mapparna i AddOns som inte är med (läser bara, i en tråd)."""
+        """Add existing addon: the folders in AddOns that are not included (only reads, in a thread)."""
         def work():
             try:
                 out = {"folders": adopt.candidates(self.reg)}
@@ -303,7 +303,7 @@ class Backend(QObject):
 
     @Slot(str)
     def checkLogin(self, tool):
-        """Guiden efter "Logga in": kollar bara det programmet, i en tråd → loginChecked."""
+        """The guide after "Log in": checks only that program, in a thread → loginChecked."""
         def work():
             try:
                 out = setup.login_status(tool)
@@ -323,9 +323,9 @@ class Backend(QObject):
         self.refresh(False)
         self._start_wowapi()
 
-    # ── WoW:s API för editorn (wowapi.py) ──
+    # ── WoW's API for the editor (wowapi.py) ──
     def _start_wowapi(self, force=False):
-        if self._wowapi_running or (self._api_running and not force):   # API-kollen hämtar: vänta på den
+        if self._wowapi_running or (self._api_running and not force):   # the API check is fetching: wait for it
             return
         self._wowapi_running = True
         self.wowapiChanged.emit()
@@ -344,12 +344,12 @@ class Backend(QObject):
         self._wowapi_error = "" if result in ("", "fetched") else result
         if result == "fetched":
             self._api_json = None
-            self.editorApi()   # öppna editorer får det nya
+            self.editorApi()   # open editors get the new one
         self.wowapiChanged.emit()
 
     @Property(str, notify=wowapiChanged)
     def wowapiState(self):
-        """{running, fetched (s, 0 = inget), error} för Inställningar."""
+        """{running, fetched (s, 0 = never), error} for Settings."""
         i = wowapi.info() or {}
         return json.dumps({"running": self._wowapi_running, "fetched": i.get("fetched", 0),
                            "error": self._wowapi_error}, ensure_ascii=False)
@@ -358,20 +358,20 @@ class Backend(QObject):
     def wowapiRefresh(self):
         self._start_wowapi(force=True)
 
-    # ── uppdatering av GoblinAddon själv (update.py) ──
+    # ── update of GoblinAddon itself (update.py) ──
     def start_update_checks(self):
-        """Från goblinaddon.py (inte i en provbild): kolla strax efter start och sedan var tredje timme."""
+        """From goblinaddon.py (not in a test shot): check shortly after start and then every third hour."""
         QTimer.singleShot(8000, self.checkUpdate)
         self._update_timer.start()
 
     @Slot(str)
     def reportProblem(self, current):
-        """Rapportera ett problem: mallen på GitHub i webbläsaren, med version och system ifyllda."""
+        """Report a problem: the template on GitHub in the browser, with version and system filled in."""
         QDesktopServices.openUrl(QUrl(update.report_url(current)))
 
     @Property(str, notify=updateChanged)
     def updateInfo(self):
-        """JSON: update.check() + checking + version (inställningarna, rutan Uppdatering)."""
+        """JSON: update.check() + checking + version (the settings, the Update box)."""
         d = dict(self._update)
         d["checking"] = self._update_checking
         d.setdefault("current", update.version())
@@ -397,13 +397,13 @@ class Backend(QObject):
 
     @Slot(result=str)
     def updatePlan(self):
-        """Planen (källkoden): JSON {ok, text}. Ändrar inget."""
+        """The plan (source code): JSON {ok, text}. Changes nothing."""
         p = update.plan(self._update if self._update.get("kind") == "git" else None)
         return json.dumps({"ok": p.ok, "text": release.describe(p)}, ensure_ascii=False)
 
     @Slot()
     def applyUpdate(self):
-        """Kör planen (git pull --ff-only) i en tråd → updateApplied {ok, log, pip}."""
+        """Runs the plan (git pull --ff-only) in a thread → updateApplied {ok, log, pip}."""
         def work():
             p = update.plan(self._update if self._update.get("kind") == "git" else None)
             rc, before, _ = update._git("rev-parse", "HEAD", timeout=10)
@@ -412,13 +412,13 @@ class Backend(QObject):
                 pip = rc == 0 and update.requirements_changed(before)
                 self.updateApplied.emit(json.dumps({"ok": True, "log": log, "pip": pip,
                                                     "command": proc.pip_command("-r", os.path.join(update.HERE, "requirements.txt"))}))
-            except Exception as e:  # noqa: BLE001 – StepError/RuntimeError/OSError: visas i rutan
+            except Exception as e:  # noqa: BLE001 – StepError/RuntimeError/OSError: shown in the box
                 self.updateApplied.emit(json.dumps({"ok": False, "log": str(e)}))
         self._thread(work)
 
     @Slot()
     def restartApp(self):
-        """Starta om efter uppdateringen: samma program med samma argument, sedan stängs det här."""
+        """Restart after the update: the same program with the same arguments, then this one closes."""
         from PySide6.QtCore import QProcess  # noqa: PLC0415
         args = sys.argv[1:] if update.frozen() else [os.path.abspath(sys.argv[0]), *sys.argv[1:]]
         if QProcess.startDetached(sys.executable, args):
@@ -432,7 +432,7 @@ class Backend(QObject):
 
     @Slot()
     def editorApi(self):
-        """Editorn vill ha API-utdraget → apiData (läses i en tråd första gången, sedan från minnet)."""
+        """The editor wants the API extract → apiData (read in a thread the first time, then from memory)."""
         if self._api_json is not None:
             self.apiData.emit(self._api_json)
             return
@@ -446,7 +446,7 @@ class Backend(QObject):
             self.apiData.emit(j)
         self._thread(work)
 
-    # ── registret och status ──
+    # ── the registry and status ──
     @Property(str, notify=setupChanged)
     def interface(self):
         return str(self.interface_ or "")
@@ -462,7 +462,7 @@ class Backend(QObject):
         return json.dumps([{**self._status[a.name], "bugs": len(self._bugs.get(a.name, []))}
                            for a in self.reg.addons], ensure_ascii=False)
 
-    # ── Lua-felen från spelet (bugs.py, BugSack) ──
+    # ── the Lua errors from the game (bugs.py, BugSack) ──
     def _check_bugs(self, force=False):
         stamp = bugs.stamp(self.reg.wow_root)
         if stamp == self._bugs_stamp and not force:
@@ -473,7 +473,7 @@ class Backend(QObject):
         def work():
             try:
                 data = bugs.per_addon(wow, addons)
-            except Exception:  # noqa: BLE001 – en trasig fil får inte stoppa fönstret
+            except Exception:  # noqa: BLE001 – a broken file must not stop the window
                 data = {}
             self._bugsDone.emit(json.dumps(data, ensure_ascii=False), stamp)
         self._thread(work)
@@ -496,7 +496,7 @@ class Backend(QObject):
             try:
                 v, i = toc.read_build(wow, product)
                 n = len(release.toc_plan(addons, i)) if i else 0
-            except Exception:  # noqa: BLE001 – en halvskriven fil under uppdateringen: nästa koll tar den
+            except Exception:  # noqa: BLE001 – a half-written file during the update: the next check takes it
                 self._build_stamp = None
                 return
             self._buildDone.emit(v or "", i or 0, n)
@@ -510,19 +510,19 @@ class Backend(QObject):
             self.version, self.interface_ = version, interface
             self.setupChanged.emit()   # wowLine, interface
             if changed_patch:
-                self.refresh(False)    # toc-läget per addon
-                QTimer.singleShot(1000, self._start_wowapi)   # efter API-kollen om den startar (samma källor)
+                self.refresh(False)    # toc state per addon
+                QTimer.singleShot(1000, self._start_wowapi)   # after the API check if it starts (same sources)
         self._lacking = lacking
-        if os.environ.get("GOBLINADDON_SHOT"):   # provbild: läser bara, ingen hämtning eller notis
+        if os.environ.get("GOBLINADDON_SHOT"):   # test shot: only reads, no fetch or notification
             return
         res = apicheck.load()
         if apicheck.available() and (not res or res.get("interface") != interface):
-            # ny patch (eller första gången): hämta API:t igen bara om det finns en äldre kontroll att jämföra med
+            # new patch (or first time): fetch the API again only if there is an older check to compare with
             self._start_api_check(fetch=res is not None, notify=True)
         else:
             self._maybe_notify(res)
 
-    # ── API-kollen (apicheck.py) och AI-rapporten (patchreport.py), visas i patchrutan ──
+    # ── the API check (apicheck.py) and the AI report (patchreport.py), shown in the patch box ──
     def _current(self, d):
         return d if d and d.get("interface") == self.interface_ else None
 
@@ -536,8 +536,8 @@ class Backend(QObject):
             self.newBuild.emit(f"{title} · {body}")
 
     def _tray_notify(self, title, body):
-        """Notisen med Qt (Windows, Mac, Linux utan notify-send): en ikon i systemfältet som visar meddelandet.
-        Klick på notisen eller ikonen → patchrutan; ikonen försvinner då (eller efter en stund)."""
+        """The notification with Qt (Windows, Mac, Linux without notify-send): an icon in the system tray that shows the message.
+        Click on the message or the icon → the patch box; the icon then disappears (or after a while)."""
         from PySide6.QtWidgets import QApplication, QSystemTrayIcon  # noqa: PLC0415
         if not isinstance(QApplication.instance(), QApplication) or not QSystemTrayIcon.isSystemTrayAvailable():
             return False
@@ -549,7 +549,7 @@ class Backend(QObject):
             self._tray.activated.connect(lambda _reason: self._tray_open())
         self._tray.show()
         self._tray.showMessage(title, body, QSystemTrayIcon.MessageIcon.Information, 15000)
-        QTimer.singleShot(10 * 60 * 1000, self._tray.hide)   # ingen klick: bort efter tio minuter
+        QTimer.singleShot(10 * 60 * 1000, self._tray.hide)   # no click: gone after ten minutes
         return True
 
     def _tray_open(self):
@@ -558,7 +558,7 @@ class Backend(QObject):
         self._notifyOpen.emit("")
 
     def _on_notify_open(self, token):
-        if token:   # Wayland: Qt använder den vid requestActivate
+        if token:   # Wayland: Qt uses it in requestActivate
             os.environ["XDG_ACTIVATION_TOKEN"] = token
         self.openPatch.emit()
 
@@ -580,7 +580,7 @@ class Backend(QObject):
     def _on_api_done(self, res, notify):
         self._api_running = False
         self.apiCheckChanged.emit()
-        self._api_json = None   # API-kollen kan ha hämtat indexet på nytt: editorerna får det nya
+        self._api_json = None   # the API check may have fetched the index anew: the editors get the new one
         self.editorApi()
         self._start_wowapi()
         if notify:
@@ -628,7 +628,7 @@ class Backend(QObject):
         self.apiCheckChanged.emit()
 
     def _fix_targets(self):
-        """Addons som rättningen körs för: de som berörs enligt kollen och/eller rapporten, annars alla."""
+        """Addons the fix runs for: those affected according to the check and/or the report, otherwise all."""
         check, rep = self._current(apicheck.load()), self._current(patchreport.load())
         if not check and not (rep and rep.get("affected") is not None):
             return list(self.reg.addons)
@@ -647,21 +647,21 @@ class Backend(QObject):
 
     @Slot(str)
     def bugsAsk(self, name):
-        """Skickar felen till den valda AI:n i addonens chatt."""
+        """Sends the errors to the chosen AI in the addon's chat."""
         errs = self._bugs.get(name)
         if errs and name not in self._runs:
             self.send(name, bugs.prompt(name, errs))
 
-    # ── uppladdningen till CurseForge på GitHub (package.build_status) ──
+    # ── the upload to CurseForge on GitHub (package.build_status) ──
     @Slot(str)
     def watchBuild(self, name):
-        """Efter Släpp: följer release-workflown på GitHub tills den är klar (högst 20 minuter, i en tråd)."""
+        """After Release: follows the release workflow on GitHub until it is done (at most 20 minutes, in a thread)."""
         a = self._addon(name)
         if not a or not a.release or not a.repo:
             return
 
         def work():
-            time.sleep(8)   # GitHub hinner starta körningen efter taggen
+            time.sleep(8)   # give GitHub time to start the run after the tag
             end = time.time() + 20 * 60
             while time.time() < end:
                 b = package.build_status(a)
@@ -679,7 +679,7 @@ class Backend(QObject):
 
     @Slot()
     def openZipFolder(self):
-        """Mappen där zip-filerna hamnar (package.zip_dir)."""
+        """The folder where the zip files end up (package.zip_dir)."""
         d = package.zip_dir()
         if os.path.isdir(d):
             QDesktopServices.openUrl(QUrl.fromLocalFile(d))
@@ -689,10 +689,10 @@ class Backend(QObject):
         if url.startswith("https://"):
             QDesktopServices.openUrl(QUrl(url))
 
-    # ── tillägg till någon annans addon (basedon.py) ──
+    # ── add-on to someone else's addon (basedon.py) ──
     @Slot()
     def baseScan(self):
-        """Ny addon → Bygger på …: de installerade addonsen i AddOns (mappnamn + titel), i en tråd."""
+        """New addon → Builds on …: the installed addons in AddOns (folder name + title), in a thread."""
         def work():
             out = []
             try:
@@ -718,7 +718,7 @@ class Backend(QObject):
 
     @Slot(str)
     def baseCheck(self, name):
-        """Originalet har uppdaterats: AI:n kollar tillägget mot ändringarna, sedan blir det nya den kollade."""
+        """The original has been updated: the AI checks the add-on against the changes, then the new one becomes the checked one."""
         a = self._addon(name)
         st = (self._status.get(name) or {}).get("base")
         if not a or not st or name in self._runs:
@@ -738,7 +738,7 @@ class Backend(QObject):
 
     @Slot(str)
     def baseSeen(self, name):
-        """Originalets nya version räknas som kollad (kopian läses om), utan AI."""
+        """The original's new version counts as checked (the copy is reread), without AI."""
         a = self._addon(name)
         if not a or not a.builds_on:
             return
@@ -750,20 +750,20 @@ class Backend(QObject):
 
     @Slot(str, result=str)
     def lintRows(self, name):
-        """Felkollens varningar för listan (wowcheck.parse på luacheck-texten i statusen)."""
+        """The lint warnings for the list (wowcheck.parse on the luacheck text in the status)."""
         st = self._status.get(name) or {}
         return json.dumps(wowcheck.parse(st.get("luacheckText") or ""), ensure_ascii=False)
 
     @Slot(str)
     def lintAsk(self, name):
-        """Skickar felkollens varningar till den valda AI:n i addonens chatt."""
+        """Sends the lint warnings to the chosen AI in the addon's chat."""
         text = (self._status.get(name) or {}).get("luacheckText")
         if text and name not in self._runs:
             self.send(name, wowcheck.prompt(name, text))
 
     @Slot(str)
     def bugsDismiss(self, name):
-        """Döljer felen som finns nu (BugSacks fil rörs inte; nya fel syns igen)."""
+        """Hides the errors that exist now (BugSack's file is not touched; new errors show again)."""
         errs = self._bugs.get(name)
         if errs:
             bugs.dismiss(name, max(e["time"] for e in errs))
@@ -792,14 +792,14 @@ class Backend(QObject):
                 except Exception as e:  # noqa: BLE001
                     st = gitinfo.Status(error=str(e)[:80])
                 d = status_dict(a, st)
-                try:   # biblioteken som saknas; uppladdningen på GitHub bara när det hämtas (nätet)
+                try:   # the missing libraries; the upload on GitHub only when fetching (the network)
                     d["libsMissing"] = package.libs_missing(a) if not st.error else []
                     if fetch:
                         self._builds[a.name] = package.build_status(a)
                 except Exception:  # noqa: BLE001
                     d["libsMissing"] = []
                 d["build"] = self._builds.get(a.name)
-                try:   # tillägg till någon annans addon: har originalet uppdaterats sedan det kollades?
+                try:   # add-on to someone else's addon: has the original been updated since it was checked?
                     d["base"] = basedon.state(self.reg.addons_dir, a)
                 except Exception:  # noqa: BLE001
                     d["base"] = None
@@ -821,7 +821,7 @@ class Backend(QObject):
     def _addon(self, name):
         return next((a for a in self.reg.addons if a.name == name), None)
 
-    # ── ikonerna (toc IconTexture → state/icons/<addon>.png), i en tråd ──
+    # ── the icons (toc IconTexture → state/icons/<addon>.png), in a thread ──
     @Property(str, notify=iconsChanged)
     def icons(self):
         return json.dumps(self._icons, ensure_ascii=False)
@@ -834,7 +834,7 @@ class Backend(QObject):
             for a in addons:
                 try:
                     p = icons.png(a)
-                except Exception:  # noqa: BLE001 – en trasig bild = monogram
+                except Exception:  # noqa: BLE001 – a broken image = monogram
                     p = ""
                 if p:
                     out[a.name] = QUrl.fromLocalFile(p).toString()
@@ -845,7 +845,7 @@ class Backend(QObject):
         self._icons.update(json.loads(data))
         self.iconsChanged.emit()
 
-    # ── vad Claude gör just nu, och när det hämtades ──
+    # ── what Claude is doing right now, and when it was fetched ──
     @Property(str, notify=activityChanged)
     def activity(self):
         return json.dumps(self._activity, ensure_ascii=False)
@@ -859,7 +859,7 @@ class Backend(QObject):
         cur = self._patch_line.split(":", 1)[1].split("(")[0].strip() if self._patch_line else ""
         return json.dumps({"total": self._patch_total, "left": len(self._queue), "current": cur})
 
-    # ── chatten med Claude (claude_run, en session per addon) ──
+    # ── the chat with Claude (claude_run, one session per addon) ──
     @Property(str, notify=chatChanged)
     def chats(self):
         return json.dumps(self._chats, ensure_ascii=False)
@@ -884,14 +884,14 @@ class Backend(QObject):
     def history(self, name):
         return json.dumps(chatlog.history(name), ensure_ascii=False)
 
-    # ── AI-valet (ai.py): leverantör, modell, effort – gäller nästa meddelande ──
+    # ── the AI choice (ai.py): provider, model, effort – applies to the next message ──
     @Property(str, notify=aiChanged)
     def aiChoice(self):
         d = ai.load()
         return json.dumps({**d, "label": ai.label(d), "providers": ai.providers(d)}, ensure_ascii=False)
 
     def _refresh_models(self, provs=tuple(ai.CATALOGS)):
-        """ChatGPT:s och Geminis modeller ur CLI:erna (ai.refresh_models) – i en tråd, listan uppdateras när den är klar."""
+        """ChatGPT's and Gemini's models from the CLIs (ai.refresh_models) – in a thread, the list updates when done."""
         done = self._modelsDone
         threading.Thread(target=lambda: done.emit(any([ai.refresh_models(p) for p in provs])), daemon=True).start()
 
@@ -901,7 +901,7 @@ class Backend(QObject):
 
     @Property(str, notify=aiChanged)
     def aiName(self):
-        """Namnet på den valda AI:n (leverantörstabellen i ai.py), till texterna i fönstret."""
+        """The name of the chosen AI (the provider table in ai.py), for the texts in the window."""
         d = ai.load()
         return ai.PROVIDERS[d["provider"]]["name"]
 
@@ -909,7 +909,7 @@ class Backend(QObject):
     def setAi(self, key, value):
         before = ai.load()["provider"]
         d = ai.save(key, value)
-        if key == "provider" and d["provider"] != before:   # egen session per leverantör: chatten börjar om
+        if key == "provider" and d["provider"] != before:   # own session per provider: the chat starts over
             for name, rows in list(self._chats.items()):
                 if rows and name not in self._runs:
                     self.chatAdd(name, "info", i18n.t("Now {ai} – a new chat starts.", ai=ai.PROVIDERS[d["provider"]]["name"]))
@@ -918,7 +918,7 @@ class Backend(QObject):
                 self._refresh_models((d["provider"],))
         self.aiChanged.emit()
 
-    # ── Inställningar: accent, stil och glasets toning (look.py → state/settings.json) – gäller direkt ──
+    # ── Settings: accent, style and the glass tint (look.py → state/settings.json) – applies at once ──
     @Property(str, notify=lookChanged)
     def lookChoice(self):
         return json.dumps(look.choice(), ensure_ascii=False)
@@ -930,7 +930,7 @@ class Backend(QObject):
                 self.look_check()
             self.lookChanged.emit()
 
-    # ── listan till vänster ihopfälld till en ikonremsa (sparas i state/settings.json) ──
+    # ── the list on the left collapsed to an icon strip (saved in state/settings.json) ──
     sideChanged = Signal()
 
     @Property(bool, notify=sideChanged)
@@ -951,17 +951,17 @@ class Backend(QObject):
 
     def start_claude(self, a, prompt, extra_args=(), show_prompt=None, on_finished=None):
         if a.name not in self._started:
-            # Varje programstart = ny session (som /clear); den gamla chatten blir bara historik.
+            # Every program start = new session (like /clear); the old chat becomes only history.
             self._started.add(a.name)
             claude_run.set_session(a.name, None)
         self.chatAdd(a.name, "you", show_prompt or prompt)
         n = a.name
         add_dirs = []
-        if a.builds_on:   # tillägg: kopian av originalets kod att läsa (basedon.py), aldrig originalet självt
+        if a.builds_on:   # add-on: the copy of the original's code to read (basedon.py), never the original itself
             ref = basedon.ref_dir(a.builds_on)
             if os.path.isdir(ref):
                 add_dirs.append(ref)
-                if not claude_run.get_session(n):   # ny session: var originalet finns och reglerna
+                if not claude_run.get_session(n):   # new session: where the original is and the rules
                     prompt = basedon.note(a) + prompt
         run = claude_run.Run(
             prompt, a.workdir, session=claude_run.get_session(n), add_dirs=add_dirs,
@@ -1022,7 +1022,7 @@ class Backend(QObject):
         if a and name not in self._busy:
             self._refresh([a], False)
 
-    # ── popuperna: planer (räknas ut → visas → körs exakt så), allt i trådar ──
+    # ── the popups: plans (computed → shown → run exactly so), everything in threads ──
     def _accent_hex(self):
         try:
             return look.current_accent()["errorBright"]
@@ -1040,7 +1040,7 @@ class Backend(QObject):
 
     @Slot(str, str, str, result=int)
     def makePlan(self, kind, name, params):
-        """kind = push | release | newaddon | removeaddon | rollback | dropunreleased | curseforge | tocadd | tocremove | newfile | replace. Svar via planReady(token, json)."""
+        """kind = push | release | newaddon | removeaddon | rollback | dropunreleased | curseforge | tocadd | tocremove | newfile | replace. Answer via planReady(token, json)."""
         self._token += 1
         token = self._token
         self._plan = None
@@ -1081,7 +1081,7 @@ class Backend(QObject):
                     plan, a = package.zip_plan(addon), addon
                 elif kind == "adopt":
                     plan, a = adopt.plan(self.reg, p.get("folder", ""))
-                elif kind == "curseforge":   # token går aldrig genom programmet (användaren lägger in den på GitHub)
+                elif kind == "curseforge":   # the token never passes through the program (the user adds it on GitHub)
                     plan = curseforge.plan(addon, p.get("project", ""))
                     a = addon
                 elif kind == "dropunreleased":
@@ -1102,7 +1102,7 @@ class Backend(QObject):
                 text = release.describe(plan, a)
                 self._planDone_internal(token, plan, a)
                 out = {"ok": plan.ok, "text": text, "html": popdata.plan_html(text, self._accent_hex())}
-            except Exception as e:  # noqa: BLE001 – visa felet i stället för att krascha fönstret
+            except Exception as e:  # noqa: BLE001 – show the error instead of crashing the window
                 out = {"ok": False, "html": popdata.plan_html(i18n.t("Could not work out the plan") + f"\n\n  ✗ {e}",
                                                               self._accent_hex())}
             self.planReady.emit(token, json.dumps(out, ensure_ascii=False))
@@ -1133,9 +1133,9 @@ class Backend(QObject):
 
     @Slot(str)
     def planFinished(self, data):
-        """Från QML när planDone kommit: chattraden, ny status, ny addon in i listan."""
+        """From QML when planDone has come: the chat line, new status, new addon into the list."""
         d = json.loads(data)
-        if d.get("reload"):   # Hämta från GitHub: många nya addons – läs om registret
+        if d.get("reload"):   # Fetch from GitHub: many new addons – reread the registry
             self._reload()
             return
         name = d["name"]
@@ -1155,14 +1155,14 @@ class Backend(QObject):
 
     @Slot(str, str, result=str)
     def tocAddInfo(self, name, rel):
-        """Dialogen Lägg till i toc: vilka toc-filer, raden som skrivs och filraderna (att välja plats bland)."""
+        """The dialog Add to toc: which toc files, the line written and the file lines (to choose a place among)."""
         a = self._addon(name)
         return json.dumps(tocedit.add_info(a, tocedit.clean_rel(rel)) if a else {"tocs": [], "error": "no addon"},
                           ensure_ascii=False)
 
     @Slot(str, result=str)
     def curseforgeInfo(self, name):
-        """CurseForge-guiden: repots sida på GitHub för en ny hemlighet och hemlighetens namn."""
+        """The CurseForge guide: the repo's page on GitHub for a new secret, and the secret's name."""
         a = self._addon(name)
         repo = a.repo if a else ""
         return json.dumps({"repo": repo, "secret": curseforge.SECRET,
@@ -1172,7 +1172,7 @@ class Backend(QObject):
     def pushInfo(self, name):
         a = self._addon(name)
         tracked, untracked = gitinfo.dirty(a)
-        if not a.repo:   # bara på datorn: "Spara version" av allt som ändrats
+        if not a.repo:   # only on the computer: "Save version" of everything that changed
             return json.dumps({"local": True, "tracked": tracked + untracked, "commit": True, "message": ""},
                               ensure_ascii=False)
         only_toc = bool(tracked) and all(f.endswith(".toc") for f in tracked)
@@ -1235,7 +1235,7 @@ class Backend(QObject):
 
     @Slot(str)
     def fileList(self, name):
-        """Fliken Filer: vad toc-filerna laddar, saknade och oladdade filer (tocfiles.files) → filesReady."""
+        """The Files tab: what the toc files load, missing and unloaded files (tocfiles.files) → filesReady."""
         a = self._addon(name)
         if not a:
             return
@@ -1250,7 +1250,7 @@ class Backend(QObject):
 
     @Slot(str, str)
     def readFile(self, name, rel):
-        """Läsvyn: filens text (+ senaste commit om den är ändrad) → fileReady."""
+        """The read view: the file's text (+ latest commit if it is changed) → fileReady."""
         a = self._addon(name)
         if not a:
             return
@@ -1265,13 +1265,13 @@ class Backend(QObject):
 
     @Slot(str, str, int, result=str)
     def openFile(self, name, rel, line):
-        """Öppnar filen i den valda editorn (startar den bara). "" = ok, annars felet."""
+        """Opens the file in the chosen editor (only starts it). "" = ok, otherwise the error."""
         a = self._addon(name)
         return editor.open_file(a, rel, line) if a else "no addon"
 
     @Slot(str, str, str, str, str, bool)
     def saveFile(self, name, rel, text, base_hash, encoding, force):
-        """Editorn: sparar det användaren skrivit (editor.save, i tråd) → fileSaved; sedan läses läget om."""
+        """The editor: saves what the user wrote (editor.save, in a thread) → fileSaved; then the state is reread."""
         a = self._addon(name)
         if not a:
             return
@@ -1286,9 +1286,9 @@ class Backend(QObject):
 
     @Slot(str, str, str, int)
     def lintFile(self, name, rel, text, version):
-        """Editorn: felen på raderna – luacheck på texten som den står (i tråd) + anrop till API som inte finns
-        (apicalls) + Lua-felen från spelet → problemsReady; sedan addonens egna funktioner → symbolsReady.
-        version = textens version i editorn (svar på en äldre text släpps där)."""
+        """The editor: the errors on the lines – luacheck on the text as it stands (in a thread) + calls to API that does not exist
+        (apicalls) + the Lua errors from the game → problemsReady; then the addon's own functions → symbolsReady.
+        version = the text's version in the editor (answers to an older text are dropped there)."""
         a = self._addon(name)
         if not a:
             return
@@ -1298,7 +1298,7 @@ class Backend(QObject):
         def work():
             try:
                 calls = apicalls.check(a, rel, text, adir)
-                at = {(p["line"], p["col"]) for p in calls}   # samma namn: API-raden säger mer än luacheck W113
+                at = {(p["line"], p["col"]) for p in calls}   # same name: the API line says more than luacheck W113
                 lint = [p for p in editor.lint(a, rel, text) if not (p["code"] == "W113" and (p["line"], p["col"]) in at)]
                 d = editor.bug_marks(a, rel, errs) + lint + calls
             except Exception:  # noqa: BLE001
@@ -1311,8 +1311,8 @@ class Backend(QObject):
                     syms = None
                 if syms is not None:
                     out = json.dumps(syms, ensure_ascii=False, separators=(",", ":"))
-                    # samma som förra gången (man skrev inuti en funktion): skickas inte igen (stor addon ≈ 200 kB)
-                    # – men en annan fil i editorn eller en ny sida behöver dem: nyckeln är (addon, fil)
+                    # same as last time (typing inside a function): not sent again (big addon ≈ 200 kB)
+                    # – but another file in the editor or a new page needs them: the key is (addon, file)
                     if self._last_syms.get((name, rel)) != out:
                         self._last_syms = {(name, rel): out}
                         self.symbolsReady.emit(name, rel, out)
@@ -1320,8 +1320,8 @@ class Backend(QObject):
 
     @Slot(str, str, str, result=int)
     def searchFiles(self, name, query, opts):
-        """Sök i addonens alla filer (i tråd) → searchReady(addon, nummer, json). opts = json {case, regex, word}.
-        Svar på en äldre sökning släpps i QML (numret)."""
+        """Search all the addon's files (in a thread) → searchReady(addon, number, json). opts = json {case, regex, word}.
+        Answers to an older search are dropped in QML (the number)."""
         self._search_seq += 1
         seq = self._search_seq
         a = self._addon(name)
@@ -1340,8 +1340,8 @@ class Backend(QObject):
 
     @Slot(str, str, str, result=str)
     def editorAsk(self, name, rel, data):
-        """Editorn (högerklick): förklara / rätta / fråga om raderna → addonens chatt. data = json {kind, from, to,
-        code, problems, question}. "" = skickat, "running" = AI:n arbetar redan, annars felet."""
+        """The editor (right-click): explain / fix / ask about the lines → the addon's chat. data = json {kind, from, to,
+        code, problems, question}. "" = sent, "running" = the AI is already working, otherwise the error."""
         a = self._addon(name)
         if not a:
             return "no addon"
@@ -1362,12 +1362,12 @@ class Backend(QObject):
 
     @Slot(str)
     def copyText(self, text):
-        """Till urklipp (högerklicket: Kopiera sökväg)."""
+        """To the clipboard (the right-click: Copy path)."""
         QGuiApplication.clipboard().setText(text)
 
     @Slot(str, str)
     def showInFolder(self, name, rel):
-        """Filhanteraren med filen markerad (eller mappen); i en tråd – gdbus kan dröja. Fel → fileShown."""
+        """The file manager with the file selected (or the folder); in a thread – gdbus can be slow. Error → fileShown."""
         a = self._addon(name)
         if not a:
             return
@@ -1375,12 +1375,12 @@ class Backend(QObject):
 
     @Property(str, notify=workModeChanged)
     def workMode(self):
-        """"ai" = Skapa med AI (chatten först), "code" = Koda själv (editorn först). Ett val för hela fönstret."""
+        """"ai" = Create with AI (chat first), "code" = Code yourself (editor first). One choice for the whole window."""
         return "code" if (setup.load() or {}).get("mode") == "code" else "ai"
 
     @Property(bool, notify=workModeChanged)
     def aiConnected(self):
-        """AI inkopplad (ai.connected): i Koda själv syns chatten bredvid editorn, annars ingen chatt."""
+        """AI connected (ai.connected): in Code yourself the chat shows beside the editor, otherwise no chat."""
         return ai.connected()
 
     @Slot(bool)
@@ -1390,7 +1390,7 @@ class Backend(QObject):
 
     @Property(bool, notify=workModeChanged)
     def sideChatOpen(self):
-        """Koda själv med AI: chatten bredvid editorn utfälld (setup.json "sidechat", standard ja)."""
+        """Code yourself with AI: the chat beside the editor expanded (setup.json "sidechat", default yes)."""
         return (setup.load() or {}).get("sidechat", True) is not False
 
     @Slot(bool)
@@ -1410,8 +1410,8 @@ class Backend(QObject):
 
     @Property(str, constant=True)
     def luaHint(self):
-        """Inställningar: lupa saknas (från källkoden) → kommandot som installerar det. JSON {} eller {command, fallback}.
-        constant: lupa kan bara komma till genom att programmet startas om."""
+        """Settings: lupa missing (from source) → the command that installs it. JSON {} or {command, fallback}.
+        constant: lupa can only arrive through a restart of the program."""
         return json.dumps(proc.lupa_hint(), ensure_ascii=False)
 
     @Slot(str)
@@ -1421,7 +1421,7 @@ class Backend(QObject):
 
     @Slot(str, result=str)
     def addEditor(self, url):
-        """Inställningar → Lägg till egen …: programmet användaren valt (fil-URL eller sökväg). JSON {ok, id, name, error}."""
+        """Settings → Add your own …: the program the user picked (file URL or path). JSON {ok, id, name, error}."""
         r = editor.add_custom(self.localPath(url))
         if r["ok"]:
             self.editorChanged.emit()
@@ -1432,7 +1432,7 @@ class Backend(QObject):
         editor.remove_custom(editor_id)
         self.editorChanged.emit()
 
-    # ── patchuppdateringen: toc i alla (skript) + Claude-koll per addon, ingen tagg ──
+    # ── the patch update: toc in all (script) + Claude check per addon, no tag ──
     @Property(str, notify=patchLineChanged)
     def patchLine(self):
         return self._patch_line

@@ -1,13 +1,13 @@
-// AI-valet i chattens rubrik: en knapp per val (AI, modell, effort) som fäller ut en lista. Modellen kan också
-// vara ett eget namn (listorna blir gamla) när leverantören tillåter det (custom). Värdena och namnen kommer
-// från backend.aiChoice (gcpanel/ai.py: leverantörstabellen), så fler leverantörer blir bara nya poster där.
-// Inga ramar (v2-receptet): tät ton, accentlinjen överst, vald rad i accent.dim med accentlinjen till vänster.
+// The AI choice in the chat's heading: one button per choice (AI, model, effort) that drops down a list. The model can also
+// be a name of its own (the lists get old) when the provider allows it (custom). The values and the names come
+// from backend.aiChoice (gcpanel/ai.py: the provider table), so more providers are just new entries there.
+// No frames (the v2 recipe): dense tone, the accent line at the top, chosen row in accent.dim with the accent line on the left.
 import QtQuick
 import "Goblin" as G
 
 Row {
     id: picker
-    property Item overlay          // där listan läggs (sidan), så att den hamnar över chatten
+    property Item overlay          // where the list is placed (the page), so that it ends up above the chat
     readonly property var ai: JSON.parse(backend.aiChoice)
     readonly property var prov: ai.providers[ai.provider]
     property string open: ""       // "" | "provider" | "model" | "effort"
@@ -59,7 +59,7 @@ Row {
         }
     }
 
-    // Listan: ligger i overlay, stängs av ett klick utanför
+    // The list: lives in the overlay, closed by a click outside
     Item {
         parent: picker.overlay
         anchors.fill: parent
@@ -74,7 +74,7 @@ Row {
             height: col.height + 3
             color: "#131B28"
             Rectangle { width: parent.width; height: 2; color: accent.color }
-            MouseArea { anchors.fill: parent }   // klick i listan stänger den inte
+            MouseArea { anchors.fill: parent }   // a click in the list does not close it
             Column {
                 id: col
                 y: 3
@@ -104,7 +104,7 @@ Row {
                         }
                     }
                 }
-                // eget modellnamn (t.ex. ett nytt som inte finns i listan än)
+                // own model name (e.g. a new one not in the list yet)
                 Item {
                     visible: list.key === "model" && !!picker.prov.custom
                     width: col.width

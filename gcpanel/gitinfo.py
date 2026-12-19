@@ -1,4 +1,4 @@
-"""Git och luacheck per addon, samt statusraden i panelen."""
+"""Git and luacheck per addon, plus the status line in the panel."""
 import os
 import re
 import subprocess
@@ -8,8 +8,8 @@ from . import proc, toc
 from .i18n import t as tr
 
 
-# Bara filrättigheter ändrade (vanligt på de här diskarna) räknas inte som ändring.
-# fileMode: diskarna ger falska rättighetsändringar; quotePath: filnamn med åäö som de är (inte "\303\244…")
+# Only file permissions changed (common on these disks) does not count as a change.
+# fileMode: the disks give false permission changes; quotePath: file names with åäö as they are (not "\303\244…")
 GIT = ["git", "-c", "core.fileMode=false", "-c", "core.quotePath=false"]
 ENV = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
 
@@ -33,14 +33,14 @@ def last_tag(addon):
 
 
 def commits_since(addon, ref):
-    """[(kort hash, rubrik)] från ref (exklusive) till HEAD."""
+    """[(short hash, title)] from ref (exclusive) to HEAD."""
     rng = f"{ref}..HEAD" if ref else "HEAD"
     s = out(addon, "log", "--format=%h%x09%s", rng)
     return [tuple(l.split("\t", 1)) for l in s.splitlines()] if s else []
 
 
 def same_as_tag(addon, tag, since):
-    """True om det finns commits sedan taggen men filerna är desamma som i taggen (dropunreleased.py)."""
+    """True if there are commits since the tag but the files are the same as in the tag (dropunreleased.py)."""
     if not tag or not since:
         return False
     return git(addon, "diff", "--quiet", f"{tag}^{{commit}}", "HEAD").returncode == 0
@@ -66,8 +66,8 @@ def behind(addon):
 
 
 def dirty(addon):
-    """(ändrade spårade filer, ospårade filer)."""
-    # -z: namnen som de är och åtskilda med \0 (mellanslag, åäö); omdöpt fil: "R  nytt\0gammalt\0"
+    """(changed tracked files, untracked files)."""
+    # -z: the names as they are and separated by \0 (spaces, åäö); renamed file: "R  new\0old\0"
     parts = git(addon, "status", "--porcelain", "-z", "-uall").stdout.split("\0")
     tracked, untracked = [], []
     i = 0
@@ -79,12 +79,12 @@ def dirty(addon):
         code, path = entry[:2], entry[3:]
         (untracked if code == "??" else tracked).append(path)
         if "R" in code or "C" in code:
-            i += 1   # det gamla namnet
+            i += 1   # the old name
     return tracked, untracked
 
 
 def ignored(addon, paths):
-    """De av sökvägarna som git ignorerar (.gitignore eller .git/info/exclude) och inte redan spårar."""
+    """The paths that git ignores (.gitignore or .git/info/exclude) and does not already track."""
     if not paths:
         return []
     r = git(addon, "check-ignore", "--", *paths)
@@ -114,7 +114,7 @@ def strip_prefix(addon, tag):
 
 
 def current_version(addon):
-    """Versionen som addonen har nu: ur toc, eller ur senaste taggen när toc har @project-version@."""
+    """The version the addon has now: from the toc, or from the latest tag when the toc has @project-version@."""
     try:
         v = toc.parse_version(toc.read(addon.path(addon.toc[0])))
     except OSError:
@@ -125,8 +125,8 @@ def current_version(addon):
 
 
 def luacheck(addon):
-    """None = ingen felkoll (ingen .luacheckrc och inget WoW-index), annars (antal varningar, utdata).
-    Utan egen .luacheckrc: GoblinAddons inbyggda (wowcheck.py – syntaxfel och globaler)."""
+    """None = no lint (no .luacheckrc and no WoW index), otherwise (number of warnings, output).
+    Without its own .luacheckrc: GoblinAddon's built-in one (wowcheck.py – syntax errors and globals)."""
     from . import wowcheck   # noqa: PLC0415
     own = os.path.isfile(addon.path(".luacheckrc"))
     extra = [] if own else wowcheck.args_for(addon)
@@ -156,14 +156,14 @@ class Status:
     version: str | None = None
     tag: str | None = None
     since_tag: list = field(default_factory=list)
-    same_as_tag: bool = False   # commits sedan taggen som inte ändrar något (kan tas bort: dropunreleased.py)
+    same_as_tag: bool = False   # commits since the tag that change nothing (can be removed: dropunreleased.py)
     unpushed: list = field(default_factory=list)
     behind: int = 0
     tracked: list = field(default_factory=list)
     untracked: list = field(default_factory=list)
-    toc_missing: list = field(default_factory=list)  # toc-filer utan spelets Interface
+    toc_missing: list = field(default_factory=list)  # toc files without the game's Interface
     luacheck: tuple | None = None
-    recent: list = field(default_factory=list)  # [(hash, datum, rubrik, "3 filer, +20 −5")]
+    recent: list = field(default_factory=list)  # [(hash, date, title, "3 files, +20 −5")]
     error: str | None = None
 
 
@@ -196,7 +196,7 @@ def status(addon, interface, do_fetch=False, do_luacheck=True):
 
 
 def recent_short(addon, n=3):
-    """De n senaste commitarna som korta rader, med antal filer och rader."""
+    """The n latest commits as short lines, with the number of files and lines."""
     s = out(addon, "log", f"-{n}", "--shortstat", "--date=format:%Y-%m-%d",
             "--format=@@%h%x09%ad%x09%s")
     res = []
@@ -214,7 +214,7 @@ def recent_short(addon, n=3):
 
 
 def recent(addon, n=3):
-    """De n senaste commitarna med filöversikt och diff (text, utan färgkoder)."""
+    """The n latest commits with file summary and diff (text, without colour codes)."""
     r = git(addon, "log", f"-{n}", "--no-color", "--stat", "-p", "--date=format:%Y-%m-%d %H:%M",
             "--format=@@commit %h · %ad · %an%n%s%n%n%b")
     return r.stdout if r.returncode == 0 else (r.stderr.strip() or "git log misslyckades")

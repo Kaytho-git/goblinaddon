@@ -1,12 +1,12 @@
-"""Anrop till WoW:s API som inte finns, för en fil i editorn (rader i samma lista som luacheck, editor.lint).
-Samma regler som Kakans wowapi.check (GOBLINCAKES), men för en fil och med texten som den står i editorn:
-- CreateFrame("Typ") med en ramtyp som inte finns → fel (filen slutar laddas där).
-- C_X.Y(…) som inte finns i spelet → fel (med förslag ur samma namnrymd).
-- Namn(…) som inte finns i spelet, i addonen eller i någon installerad addon → varning; med en C_-funktion med
-  samma namn → "använd C_X.Namn" (den kan ta andra argument); gammalt namn (Deprecated_*) → varning.
-Inte markerat: anrop bakom en kontroll (`if X then`, `X and X()` – kod för en annan spelversion), namn som börjar
-som ett beroende i toc (## Dependencies/OptionalDeps, IsAddOnLoaded("…")). Kod för flera spelversioner (WOW_PROJECT_ID
-m.fl.) eller en fil för en annan version → C_-fel blir varningar.
+"""Calls to WoW's API that do not exist, for a file in the editor (lines in the same list as luacheck, editor.lint).
+Same rules as Kakan's wowapi.check (GOBLINCAKES), but for one file and with the text as it stands in the editor:
+- CreateFrame("Type") with a frame type that does not exist → error (the file stops loading there).
+- C_X.Y(…) that does not exist in the game → error (with suggestions from the same namespace).
+- Name(…) that does not exist in the game, in the addon or in any installed addon → warning; with a C_ function of
+  the same name → "use C_X.Name" (it may take other arguments); old name (Deprecated_*) → warning.
+Not marked: calls behind a check (`if X then`, `X and X()` – code for another game version), names that start
+like a dependency in the toc (## Dependencies/OptionalDeps, IsAddOnLoaded("…")). Code for several game versions (WOW_PROJECT_ID
+etc.) or a file for another version → C_ errors become warnings.
 """
 import difflib
 import glob
@@ -31,17 +31,17 @@ DEFINES = re.compile(r"\bfunction\s+[\w.]*[.:](\w+)\s*\(|\b(\w+)\s*=\s*function\
 FLAVORS = re.compile(r"WOW_PROJECT_(?:ID|MAINLINE|CLASSIC)|\bis_?(?:retail|classic|era|mainline|vanilla|wrath|cata|"
                      r"mists|forever|sod)\b|GetBuildInfo\s*\(|LE_EXPANSION_LEVEL_CURRENT", re.I)
 OTHER_GAME = re.compile(r"classic|forever|vanilla|wrath|wotlk|cata|mists|tbc|bcc|\bera\b|_sod|season", re.I)
-NOT_LOADED = {"libs", "tests", "test", "spec", "tools"}   # mappar spelet inte laddar (eller andras kod), som apicheck
+NOT_LOADED = {"libs", "tests", "test", "spec", "tools"}   # folders the game does not load (or others' code), like apicheck
 MAX_FILE = 1_500_000
-INSTALLED_AGE = 600   # s: andra addons läses om efter tio minuter
+INSTALLED_AGE = 600   # s: other addons are reread after ten minutes
 
 _lock = threading.Lock()
-_api = None           # (fetched, mängderna)
-_others = None        # (tid, mapp, namn)
-_own = {}             # addon → (stämpel, namn, beroenden, flera versioner)
+_api = None           # (fetched, the sets)
+_others = None        # (time, folder, names)
+_own = {}             # addon → (stamp, names, dependencies, several versions)
 
 
-# ── API:t som mängder (läses en gång per hämtning) ──
+# ── the API as sets (read once per fetch) ──
 def _api_sets():
     global _api
     i = wowapi.info()
@@ -66,13 +66,13 @@ def _api_sets():
     return s
 
 
-# ── namn som definieras av addonen själv och av andra installerade addons ──
+# ── names defined by the addon itself and by other installed addons ──
 def _strip_comments(code):
     return re.sub(r"--\[(=*)\[.*?\]\1\]|--[^\n]*", "", code, flags=re.S)
 
 
 def _defined_names(code):
-    """Namn som koden själv ger ett värde: lokala, funktioner, parametrar, loopvariabler, globala den sätter."""
+    """Names the code itself gives a value: locals, functions, parameters, loop variables, globals it sets."""
     names = set()
     for m in re.finditer(r"\blocal\s+function\s+(\w+)\s*\(([^)]*)\)|\blocal\s+([\w\s,]+?)(?:=|\n|$)"
                          r"|\bfunction\s+([\w.:]+)\s*\(([^)]*)\)|\bfunction\s*\(([^)]*)\)|\bfor\s+([\w\s,]+?)\s+(?:in|=)"
@@ -106,7 +106,7 @@ def _read(f):
 
 
 def _installed(addons_dir):
-    """Globala namn som installerade addons definierar (bibliotek, beroenden)."""
+    """Global names that installed addons define (libraries, dependencies)."""
     global _others
     if _others and _others[1] == addons_dir and time.time() - _others[0] < INSTALLED_AGE:
         return _others[2]
@@ -114,14 +114,14 @@ def _installed(addons_dir):
     for f in _lua_files(addons_dir) if addons_dir and os.path.isdir(addons_dir) else []:
         code = _read(f)
         names.update(re.findall(r"^\s*function\s+(\w+)\s*\(", code, re.M))
-        names.update(re.findall(r"^([A-Za-z_]\w*)\s*=", code, re.M))   # inte indraget: en tabells nyckel är inte global
+        names.update(re.findall(r"^([A-Za-z_]\w*)\s*=", code, re.M))   # not indented: a table's key is not global
         names.update(a or b for a, b in re.findall(r"\b_G\s*(?:\[\s*[\"'](\w+)[\"']\s*\]|\.(\w+))\s*=", code))
     _others = (time.time(), addons_dir, names)
     return names
 
 
 def _own_names(addon):
-    """(namn, beroenden, flera spelversioner) för hela addonen – läses om när någon .lua/.toc ändrats."""
+    """(names, dependencies, several game versions) for the whole addon – reread when any .lua/.toc has changed."""
     files = _lua_files(addon.workdir)
     tocs = glob.glob(os.path.join(glob.escape(addon.workdir), "**", "*.toc"), recursive=True)
     stamp = []
@@ -147,7 +147,7 @@ def _own_names(addon):
 
 
 def _guarded(name, code):
-    """Anropet görs bara efter en kontroll att det finns (`if X then`, `X and X()`, `local f = X or Y`)."""
+    """The call is only made after a check that it exists (`if X then`, `X and X()`, `local f = X or Y`)."""
     n = re.escape(name)
     g = rf"(?:_G\s*\.\s*{n}\b|_G\s*\[\s*[\"']{n}[\"']\s*\]|{n}\b)"
     return bool(re.search(rf"\b(?:if|elseif|and|or|not)\s+(?:not\s+)?{g}(?!\s*\()|(?<![.:\w]){n}\s+(?:and|or|then)\b"
@@ -155,7 +155,7 @@ def _guarded(name, code):
 
 
 def _blank(code):
-    """Strängar → mellanslag (citattecknen kvar) och kommentarer → mellanslag: samma rader och kolumner."""
+    """Strings → spaces (the quotes stay) and comments → spaces: same lines and columns."""
     def sub(m):
         t = m.group()
         if t.startswith("--"):
@@ -173,7 +173,7 @@ def _close(word, names, n=2):
 
 
 def check(addon, rel, text, addons_dir):
-    """[{line, col, endCol, severity, code, message, source}] för filen. Inget API-index → []."""
+    """[{line, col, endCol, severity, code, message, source}] for the file. No API index → []."""
     with _lock:
         api = _api_sets()
     parts = rel.replace("\\", "/").lower().split("/")
@@ -184,7 +184,7 @@ def check(addon, rel, text, addons_dir):
         others = _installed(addons_dir)
     code = _blank(text)
     raw_nc = _strip_comments(text)
-    own = own | _defined_names(raw_nc)   # det som står i editorn nu (även osparat)
+    own = own | _defined_names(raw_nc)   # what is in the editor now (even unsaved)
     other_version = flavors or bool(OTHER_GAME.search(rel))
     note = (" " + tr("(The addon has code for several game versions – this may be the other version's part.)")
             if flavors else " " + tr("(The file is for another game version.)") if other_version else "")
@@ -199,10 +199,10 @@ def check(addon, rel, text, addons_dir):
         if len(line) > 3000:
             continue
         raw = raw_lines[ln - 1] if ln <= len(raw_lines) else ""
-        # ramtypen i CreateFrame("…") (strängen läses ur originalraden, kommentarer är redan blanka i code)
+        # the frame type in CreateFrame("…") (the string is read from the original line, comments are already blank in code)
         for m in FRAME.finditer(raw):
             if line[m.start():m.start() + 11] != "CreateFrame":
-                continue   # i en kommentar eller sträng (blankade, samma kolumner)
+                continue   # in a comment or string (blanked, same columns)
             kind = m.group(2)
             if kind.lower() not in api["frames"]:
                 near = _close(kind, api["frame_list"])
@@ -213,7 +213,7 @@ def check(addon, rel, text, addons_dir):
             full = f"{m.group(1)}.{m.group(2)}"
             if (full in api["ns"] or full in seen or _guarded(full, raw_nc)
                     or re.search(rf"\b{re.escape(full)}\s*=|\bfunction\s+{re.escape(full)}\s*\(", raw_nc)):
-                continue   # finns, kontrolleras först, eller addonen sätter den själv
+                continue   # exists, is checked first, or the addon sets it itself
             seen.add(full)
             if m.group(1) in api["spaces"]:
                 near = _close(m.group(2), api["spaces"][m.group(1)])
@@ -243,7 +243,7 @@ def check(addon, rel, text, addons_dir):
                          name=name, alts=" / ".join(api["short"][name.lower()][:3]))
             else:
                 msg = tr("{name}() does not exist in the game, in this addon or in any installed addon.", name=name)
-                if guessed < 5:   # förslag kostar (15 000 namn): bara för de första
+                if guessed < 5:   # suggestions are costly (15,000 names): only for the first ones
                     guessed += 1
                     near = _close(name, api["globals"])
                     if near:

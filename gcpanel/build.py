@@ -1,12 +1,12 @@
-"""Bevakningen av spelets build (.build.info, skrivs av Battle.net vid uppdatering).
+"""The watch on the game's build (.build.info, written by Battle.net on update).
 
-Backend kollar filens stämpel var 3:e s (samma timer som BugSack). Ny build → fönstret läser om
-WoW-raden och toc-läget, och API-kollen (apicheck.py) körs. Saknar någon addon det nya Interface-numret, eller
-berörs någon av API-ändringar, kommer en skrivbordsnotis, en gång per nummer (`state/build.json`
-{"notified": 120107}), också om patchen kom medan fönstret var stängt. Klick på notisen → fönstret fram
-(aktiveringstoken via XDG_ACTIVATION_TOKEN, Wayland) och patchrutan öppnas.
-Linux: notify-send. Windows och Mac (eller Linux utan notify-send): notify() ger False och backend visar notisen
-med Qt (QSystemTrayIcon – en Windows-notis / Notiscenter på Mac).
+Backend checks the file's stamp every 3 s (the same timer as BugSack). New build → the window rereads
+the WoW line and the toc state, and the API check (apicheck.py) runs. If any addon lacks the new Interface number, or
+any is affected by API changes, a desktop notification comes, once per number (`state/build.json`
+{"notified": 120107}), also if the patch came while the window was closed. Click on the notification → the window to the front
+(activation token via XDG_ACTIVATION_TOKEN, Wayland) and the patch box opens.
+Linux: notify-send. Windows and Mac (or Linux without notify-send): notify() returns False and backend shows the notification
+with Qt (QSystemTrayIcon – a Windows notification / Notification Center on Mac).
 """
 import json
 import os
@@ -23,7 +23,7 @@ ICON = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
 
 
 def stamp(wow_root):
-    """(mtime, storlek) för .build.info, eller None."""
+    """(mtime, size) for .build.info, or None."""
     try:
         st = os.stat(os.path.join(wow_root, ".build.info"))
     except (OSError, TypeError):
@@ -46,7 +46,7 @@ def set_notified(interface):
 
 
 def message(version, interface, lacking, affected=0):
-    """(rubrik, text) för notisen och fönstret."""
+    """(title, text) for the notification and the window."""
     ver = ".".join((version or "").split(".")[:3])
     parts = []
     if lacking:
@@ -57,8 +57,8 @@ def message(version, interface, lacking, affected=0):
 
 
 def should_notify(interface, lacking, affected=0):
-    """En gång per Interface-nummer. Allra första starten (inget sparat) bara om toc saknas –
-    annars vore det gamla fel från innan bevakningen fanns, inte patchen."""
+    """Once per Interface number. The very first start (nothing saved) only if a toc is missing it –
+    otherwise it would be old errors from before the watch existed, not the patch."""
     if not interface:
         return False
     last = notified()
@@ -72,8 +72,8 @@ def can_notify_send():
 
 
 def notify(title, body, on_open=None):
-    """Skrivbordsnotis (notify-send) i en tråd. Klick → on_open(aktiveringstoken) från den tråden.
-    False = notify-send finns inte (Windows, Mac): backend visar notisen med Qt i stället."""
+    """Desktop notification (notify-send) in a thread. Click → on_open(activation token) from that thread.
+    False = notify-send does not exist (Windows, Mac): backend shows the notification with Qt instead."""
     if not can_notify_send():
         return False
 

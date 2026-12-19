@@ -1,14 +1,14 @@
-"""Fillistan per addon (fliken Filer): vilka filer spelet laddar, i laddordning, ur toc-filerna och de XML-filer
-de tar in (<Script file>/<Include file>). Läser bara.
+"""The file list per addon (the Files tab): which files the game loads, in load order, from the toc files and the XML files
+they include (<Script file>/<Include file>). Only reads.
 
-Varje toc i registret är ett eget addon i spelet (CooldownVoice har 14, GoblincakesUI två); sökvägarna i en toc
-utgår från dess mapp. Spelet bryr sig inte om stora/små bokstäver eller \\ mot /, så filerna slås upp så.
-Det som är värt att se:
-- missing: står i toc/XML men finns inte → fel i spelet.
-- unlisted: .lua/.xml som finns men ingen toc laddar → körs aldrig (vanligt misstag när man kodar själv).
-  Mappar spelet inte laddar eller som är andras kod (libs, tests …) räknas inte.
-- lib: filen ligger i en libs-mapp (inbäddad, inte egen kod).
-Git-läget per fil: "changed" (ändrad, ej committad) eller "new" (ospårad).
+Each toc in the registry is an addon of its own in the game (CooldownVoice has 14, GoblincakesUI two); the paths in a toc
+are relative to its folder. The game ignores upper/lower case and \\ versus /, so the files are looked up that way.
+What is worth seeing:
+- missing: listed in toc/XML but does not exist → error in the game.
+- unlisted: .lua/.xml that exists but no toc loads → never runs (a common mistake when coding by hand).
+  Folders the game does not load or that are others' code (libs, tests …) do not count.
+- lib: the file is in a libs folder (embedded, not own code).
+The git state per file: "changed" (changed, not committed) or "new" (untracked).
 """
 import os
 import re
@@ -16,15 +16,15 @@ import re
 from . import gitinfo
 
 SKIP_DIRS = {".git"}
-NOT_OWN = {"libs", "lib", "libraries", "tests", "test", "spec", "tools", "docs"}   # som apicheck.NOT_LOADED + lib, docs
+NOT_OWN = {"libs", "lib", "libraries", "tests", "test", "spec", "tools", "docs"}   # like apicheck.NOT_LOADED + lib, docs
 LIB_DIRS = {"libs", "lib", "libraries"}
 CODE = (".lua", ".xml")
 INCLUDE_RE = re.compile(r"<(Script|Include)\b[^>]*?\bfile\s*=\s*[\"']([^\"']+)[\"']", re.I)
 COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
-COND_RE = re.compile(r"\s+\[[^\]]*\]\s*$")        # "Fil.lua [AllowLoadGameType mainline]" → villkoret bort
-VAR_RE = re.compile(r"\[[^\]]+\]")                # [Family], [Game], [TextLocale] i själva sökvägen
+COND_RE = re.compile(r"\s+\[[^\]]*\]\s*$")        # "File.lua [AllowLoadGameType mainline]" → the condition removed
+VAR_RE = re.compile(r"\[[^\]]+\]")                # [Family], [Game], [TextLocale] in the path itself
 MAX_DEPTH = 12
-GROUP_OVER = 3   # fler övriga filer än så i en mapp → en rad med antal (ljud, bilder)
+GROUP_OVER = 3   # more other files than this in one folder → one row with a count (sounds, images)
 
 
 def _norm(p):
@@ -32,12 +32,12 @@ def _norm(p):
 
 
 def _disk(workdir):
-    """{sökväg med små bokstäver: riktig sökväg} relativt workdir, och listan över alla filer."""
+    """{lower-case path: real path} relative to workdir, and the list of all files."""
     by_lower, files = {}, []
     for root, dirs, names in os.walk(workdir):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for n in sorted(names):
-            if n in SKIP_DIRS:      # .git som fil (pekar på git-mappen bredvid)
+            if n in SKIP_DIRS:      # .git as a file (points to the git folder next to it)
                 continue
             rel = os.path.relpath(os.path.join(root, n), workdir).replace(os.sep, "/")
             by_lower[rel.lower()] = rel
@@ -46,7 +46,7 @@ def _disk(workdir):
 
 
 def _find(rel, by_lower):
-    """Riktig sökväg för rel (utan hänsyn till stora/små bokstäver); med [Variabel] den första som passar."""
+    """The real path for rel (ignoring upper/lower case); with [Variable] the first that fits."""
     rel = _norm(rel)
     if rel.startswith("../"):
         return None
@@ -78,7 +78,7 @@ def _xml_includes(path):
 
 
 def _walk(base, entries, by_lower, workdir, out, seen, depth, via):
-    """Lägger till filerna i laddordning (XML-filens innehåll direkt efter den, ett steg indraget)."""
+    """Adds the files in load order (the XML file's contents right after it, indented one step)."""
     for name in entries:
         rel = _norm(os.path.join(base, name.replace("\\", "/")) if base else name)
         real = _find(rel, by_lower)
@@ -97,11 +97,11 @@ def _walk(base, entries, by_lower, workdir, out, seen, depth, via):
 def _git_marks(addon):
     try:
         tracked, untracked = gitinfo.dirty(addon)
-    except Exception:  # noqa: BLE001 – inget git (eller trasigt): inga märken
+    except Exception:  # noqa: BLE001 – no git (or broken): no marks
         return {}
     marks = {p.strip('"'): "changed" for p in tracked}
     marks.update({p.strip('"'): "new" for p in untracked})
-    # "R  gammal -> ny" (namnbyte)
+    # "R  old -> new" (rename)
     for p in list(marks):
         if " -> " in p:
             marks[p.split(" -> ", 1)[1]] = marks.pop(p)
@@ -109,7 +109,7 @@ def _git_marks(addon):
 
 
 def _group(items):
-    """Övriga filer: en rad per fil, men en mapp med fler än GROUP_OVER blir {dir, count, changed}."""
+    """Other files: one row per file, but a folder with more than GROUP_OVER becomes {dir, count, changed}."""
     by_dir = {}
     for it in items:
         by_dir.setdefault(os.path.dirname(it["path"]), []).append(it)
@@ -125,7 +125,7 @@ def _group(items):
 
 def files(addon):
     """{"tocs": [{toc, title, git, files: [...]}], "unlisted": [...], "other": [...], "libsHidden": n,
-    "missing": n} – se modulens text. Sökvägarna är relativa till addonets arbetsmapp."""
+    "missing": n} – see the module text. The paths are relative to the addon's work folder."""
     workdir = addon.workdir
     by_lower, all_files = _disk(workdir)
     marks = _git_marks(addon)
@@ -159,9 +159,9 @@ def files(addon):
         if rel.lower().endswith(CODE) and not not_own:
             unlisted.append({"path": rel, "git": marks.get(rel, "")})
         elif any(p in LIB_DIRS for p in parts):
-            libs_hidden += 1          # libs egna toc/readme/… – inte addonets filer
+            libs_hidden += 1          # the libs' own toc/readme/… – not the addon's files
         elif not rel.lower().endswith(".toc"):
             other.append({"path": rel, "git": marks.get(rel, "")})
-        # andra toc-filer på disken som inte står i registret: hoppas över
+        # other toc files on disk that are not in the registry: skipped
     return {"tocs": tocs, "unlisted": unlisted, "other": _group(other), "libsHidden": libs_hidden,
             "missing": sum(1 for t in tocs for f in t["files"] if f["missing"]) + sum(t["missingToc"] for t in tocs)}

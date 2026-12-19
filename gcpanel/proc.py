@@ -1,15 +1,15 @@
-"""Starta CLI-programmen (claude, codex, agy …) likadant på Linux, Mac och Windows.
+"""Start the CLI programs (claude, codex, agy …) the same way on Linux, Mac and Windows.
 
-Windows behöver fyra saker som Linux inte gör:
-- resolve(argv): programmet slås upp i PATH. Ett npm-program är en `.cmd`-fil (`claude.cmd`), som bara kan köras
-  genom cmd.exe – och cmd.exe tolkar `&`, `|`, `%`, `"` i prompten (den kan gå sönder eller köra något annat).
-  npm:s `.cmd` pekar på ett JavaScript, så det körs direkt med node i stället. Andra `.cmd`/`.bat` vägras.
-- kwargs(): UTF-8 (Windows standard är ofta cp1252 → åäö och emoji blir fel) och inget konsolfönster (no_window()
-  för anrop som läser bytes). Gäller även git och luacheck (.exe – de behöver inte resolve).
-- too_long(argv): kommandoraden får vara högst 32 767 tecken – en längre prompt skickas via stdin (claude_run).
-- kill(p): Stopp tar även det som programmet startat (taskkill /T), inte bara själva programmet.
-luacheck_argv(): luacheck som följer med (luacheck_run.py) – likadan på alla system.
-På Linux och Mac ändras inget utom UTF-8: argv körs som det är.
+Windows needs four things Linux does not:
+- resolve(argv): the program is looked up in PATH. An npm program is a `.cmd` file (`claude.cmd`), which can only run
+  through cmd.exe – and cmd.exe interprets `&`, `|`, `%`, `"` in the prompt (it can break or run something else).
+  npm's `.cmd` points to a JavaScript file, so that is run directly with node instead. Other `.cmd`/`.bat` are refused.
+- kwargs(): UTF-8 (the Windows default is often cp1252 → åäö and emoji break) and no console window (no_window()
+  for calls that read bytes). Applies to git and luacheck too (.exe – they do not need resolve).
+- too_long(argv): the command line may be at most 32,767 characters – a longer prompt is sent via stdin (claude_run).
+- kill(p): Stop also takes what the program started (taskkill /T), not just the program itself.
+luacheck_argv(): the bundled luacheck (luacheck_run.py) – the same on every system.
+On Linux and Mac nothing changes except UTF-8: argv runs as it is.
 """
 import os
 import re
@@ -18,8 +18,8 @@ import subprocess
 import sys
 
 CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-WIN_MAX = 30000   # Windows gräns är 32 767 tecken för hela kommandoraden – lite marginal
-# npm:s cmd-shim: … "%_prog%"  "%dp0%\node_modules\@anthropic-ai\claude-code\cli.js" %*
+WIN_MAX = 30000   # the Windows limit is 32,767 characters for the whole command line – some margin
+# npm's cmd-shim: … "%_prog%"  "%dp0%\node_modules\@anthropic-ai\claude-code\cli.js" %*
 NPM_SHIM_RE = re.compile(r'"%dp0%\\([^"]+)"\s+%\*')
 
 
@@ -28,11 +28,11 @@ def windows():
 
 
 class NotRunnable(OSError):
-    """Programmet finns men kan inte köras säkert (en .cmd/.bat som inte är npm:s)."""
+    """The program exists but cannot be run safely (a .cmd/.bat that is not npm's)."""
 
 
 def npm_script(cmd_path):
-    """JavaScript-filen som npm:s .cmd-fil startar, eller None."""
+    """The JavaScript file that npm's .cmd file starts, or None."""
     try:
         with open(cmd_path, encoding="utf-8", errors="replace") as f:
             m = NPM_SHIM_RE.search(f.read())
@@ -45,8 +45,8 @@ def npm_script(cmd_path):
 
 
 def resolve(argv):
-    """argv att köra. Linux/Mac: som det är. Windows: hela sökvägen till .exe, eller node + skriptet för npm:s .cmd.
-    FileNotFoundError om programmet inte finns, NotRunnable om det inte kan köras säkert."""
+    """argv to run. Linux/Mac: as it is. Windows: the full path to the .exe, or node + the script for npm's .cmd.
+    FileNotFoundError if the program does not exist, NotRunnable if it cannot be run safely."""
     argv = list(argv)
     if not windows():
         return argv
@@ -58,7 +58,7 @@ def resolve(argv):
     script = npm_script(exe)
     if not script:
         raise NotRunnable(exe)
-    node = os.path.join(os.path.dirname(exe), "node.exe")   # npm lägger ibland node bredvid
+    node = os.path.join(os.path.dirname(exe), "node.exe")   # npm sometimes puts node next to it
     if not os.path.isfile(node):
         node = shutil.which("node")
     if not node:
@@ -67,14 +67,14 @@ def resolve(argv):
 
 
 def no_window():
-    """Windows: inget konsolfönster för ett program som startas från fönstret (git, luacheck). För anrop som läser
-    bytes; text-anrop tar kwargs()."""
+    """Windows: no console window for a program started from the window (git, luacheck). For calls that read
+    bytes; text calls take kwargs()."""
     return {"creationflags": CREATE_NO_WINDOW} if windows() else {}
 
 
 def kwargs():
-    """Det som alla körningar av CLI:erna, git och luacheck ska ha med (Popen/run): UTF-8 och inget konsolfönster.
-    git skriver alltid UTF-8 (även på Windows), luacheck likaså."""
+    """What every run of the CLIs, git and luacheck should include (Popen/run): UTF-8 and no console window.
+    git always writes UTF-8 (even on Windows), and so does luacheck."""
     return {"encoding": "utf-8", "errors": "replace", **no_window()}
 
 
@@ -90,9 +90,9 @@ def has_lupa():
 
 
 def luacheck_argv():
-    """Kommandot för luacheck som följer med programmet (luacheck_run.py: Lua i lupa) – samma version på alla system,
-    inget att installera. Färdigbyggt program (PyInstaller): programmet självt med --luacheck (goblinaddon.py).
-    Från källkoden utan lupa installerat: datorns egen luacheck om den finns (pip install -r requirements.txt)."""
+    """The command for the luacheck bundled with the program (luacheck_run.py: Lua in lupa) – the same version on every system,
+    nothing to install. Prebuilt program (PyInstaller): the program itself with --luacheck (goblinaddon.py).
+    From source without lupa installed: the computer's own luacheck if there is one (pip install -r requirements.txt)."""
     if getattr(sys, "frozen", False):
         return [sys.executable, "--luacheck"]
     if not has_lupa() and shutil.which("luacheck"):
@@ -105,13 +105,13 @@ MAC_PATHS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.npm-glob
 
 
 def fix_frozen_env():
-    """Färdigbyggt program: samma miljö för git/claude/gh … som när man startar från terminalen. Körs först i
-    goblinaddon.py, före importerna (gitinfo.ENV är en kopia av miljön vid start).
-    - Linux: PyInstaller lägger sina egna bibliotek i LD_LIBRARY_PATH – andra program (git, editorn, xdg-open)
-      kan då få fel bibliotek. Det ursprungliga värdet läggs tillbaka (PyInstallers råd).
-    - Mac: ett program som startas från Finder/Dock får bara /usr/bin:/bin:/usr/sbin:/sbin – inte Homebrew
-      eller npm. PATH hämtas från inloggningsskalet, och de vanliga mapparna läggs till (som VS Code gör).
-    - Windows: inget – PATH är densamma för fönsterprogram."""
+    """Prebuilt program: the same environment for git/claude/gh … as when starting from the terminal. Runs first in
+    goblinaddon.py, before the imports (gitinfo.ENV is a copy of the environment at start).
+    - Linux: PyInstaller puts its own libraries in LD_LIBRARY_PATH – other programs (git, the editor, xdg-open)
+      may then get the wrong libraries. The original value is put back (PyInstaller's advice).
+    - Mac: a program started from Finder/Dock only gets /usr/bin:/bin:/usr/sbin:/sbin – not Homebrew
+      or npm. PATH is fetched from the login shell, and the usual folders are added (as VS Code does).
+    - Windows: nothing – PATH is the same for window programs."""
     if not getattr(sys, "frozen", False):
         return
     if sys.platform.startswith("linux"):
@@ -139,8 +139,8 @@ def fix_frozen_env():
 
 
 def pip_command(*packages):
-    """Kommandot som installerar ett paket till just den Python som kör programmet (samma på alla system).
-    Kort namn (python3/python/py …) om det i PATH är samma Python, annars hela sökvägen."""
+    """The command that installs a package into exactly the Python running the program (the same on every system).
+    Short name (python3/python/py …) if the one in PATH is the same Python, otherwise the full path."""
     exe = sys.executable
     name = os.path.basename(exe)
     found = shutil.which(name)
@@ -154,21 +154,21 @@ def pip_command(*packages):
 
 
 def lupa_hint():
-    """Säg till om luacheck inte kan köras som det ska (inställningarna). Tom dict = allt är bra.
-    Färdigbyggt program: lupa är inbyggt, inget att säga. Från källkoden utan lupa:
-    {command, fallback: True om datorns egen luacheck används så länge}."""
+    """Say so if luacheck cannot run as it should (the settings). Empty dict = all is well.
+    Prebuilt program: lupa is built in, nothing to say. From source without lupa:
+    {command, fallback: True if the computer's own luacheck is used meanwhile}."""
     if getattr(sys, "frozen", False) or has_lupa():
         return {}
     return {"command": pip_command("lupa"), "fallback": bool(shutil.which("luacheck"))}
 
 
 def too_long(argv):
-    """True om kommandoraden blir för lång för Windows."""
+    """True if the command line gets too long for Windows."""
     return windows() and len(subprocess.list2cmdline([str(a) for a in argv])) > WIN_MAX
 
 
 def kill(p):
-    """Stoppar programmet – på Windows hela trädet (det som programmet startat)."""
+    """Stops the program – on Windows the whole tree (what the program started)."""
     if p is None or p.poll() is not None:
         return
     if windows():

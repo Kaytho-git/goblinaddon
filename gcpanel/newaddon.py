@@ -1,6 +1,6 @@
-"""Ny addon: mapp i AddOns med toc/lua, korta regler (AGENTS.md + CLAUDE.md som pekar dit) och detaljerna i
-docs/notes.md, git med gitdir i arbetsmappen, privat GitHub-repo
-(om GitHub används – annars bara git på datorn) och en ny post i addons.json. Allt som en release.Plan."""
+"""New addon: folder in AddOns with toc/lua, short rules (AGENTS.md + CLAUDE.md pointing there) and the details in
+docs/notes.md, git with gitdir in the work folder, private GitHub repo
+(if GitHub is used – otherwise only git on the computer) and a new entry in addons.json. All as a release.Plan."""
 import json
 import os
 import re
@@ -18,7 +18,7 @@ def default_slug(name):
 
 
 def _owner(reg):
-    """GitHub-kontot: ur gh (setup.py), annars det som de andra addonsen ligger under."""
+    """The GitHub account: from gh (setup.py), otherwise the one the other addons are under."""
     user = setup.github_login()
     if user:
         return user
@@ -29,7 +29,7 @@ def _owner(reg):
 
 
 def _git_user(reg):
-    """(namn, e-post) ur en befintlig addons gitdir, så commitarna ser likadana ut."""
+    """(name, email) from an existing addon's gitdir, so the commits look the same."""
     for a in reg.addons:
         if a.gitdir and os.path.isfile(os.path.join(a.gitdir, "config")):
             name = email = None
@@ -52,7 +52,7 @@ def _global_name():
 
 
 def _global_identity():
-    """True om git redan har user.name och user.email (globalt)."""
+    """True if git already has user.name and user.email (globally)."""
     import subprocess  # noqa: PLC0415
     ok = lambda k: subprocess.run(["git", "config", "--global", k], capture_output=True,  # noqa: E731
                                   **proc.no_window()).returncode == 0
@@ -92,7 +92,7 @@ end
 '''
 
 
-NOTES_FILE = "latest-added.txt"   # valfri, bara lokalt: vad man håller på med, så att en ny chatt kan fortsätta
+NOTES_FILE = "latest-added.txt"   # optional, local only: what you are working on, so that a new chat can continue
 
 
 def notes_text(name):
@@ -105,12 +105,12 @@ def notes_text(name):
 """
 
 
-RULES_FILE = "AGENTS.md"       # reglerna, korta: läses vid varje start (Codex själv, Claude via CLAUDE.md, alla via panel_note)
-DETAILS_FILE = "docs/notes.md"  # detaljerna: AI:n söker i den när den behöver, läser den aldrig hel
+RULES_FILE = "AGENTS.md"       # the rules, short: read at every start (Codex itself, Claude via CLAUDE.md, all via panel_note)
+DETAILS_FILE = "docs/notes.md"  # the details: the AI searches it when needed, never reads it whole
 
 
 def agents_md(name, title, notes, notes_file=False, builds_on="", optional=False):
-    """Reglerna – korta, de följer med varje AI-start. Detaljerna står i DETAILS_FILE."""
+    """The rules – short, they go along with every AI start. The details are in DETAILS_FILE."""
     about = f"{title}: {notes}" if notes else title
     extra = (f"- `{NOTES_FILE}` (local, never committed): read it at the start of a new chat. Keep it short: "
              f"what we are doing now and the next step, and what to test in the game. Remove finished work.\n"
@@ -131,7 +131,7 @@ Files: `{name}.toc` (load order, Interface number), `{name}.lua`. Saved settings
 
 
 def claude_md():
-    """Claude Code läser CLAUDE.md – den hämtar bara in AGENTS.md, så att reglerna står på ett ställe."""
+    """Claude Code reads CLAUDE.md – it only pulls in AGENTS.md, so that the rules are in one place."""
     return f"@{RULES_FILE}\n"
 
 
@@ -154,14 +154,14 @@ def registry_entry(name, repo, builds_on=""):
 
 
 def _insert_entry(text, entry):
-    """addons.json med posten sist i "addons", i filens egen handskrivna stil."""
+    """addons.json with the entry last in "addons", in the file's own hand-written style."""
     body = ",\n".join(f"      {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in entry.items())
     block = "    {\n" + body + "\n    }"
     start = text.index('"addons"')
     depth, j = 0, text.index("[", start)
     while j < len(text):
         c = text[j]
-        if c == '"':  # hoppa över strängar (hakparenteser i texten räknas inte)
+        if c == '"':  # skip strings (brackets in the text do not count)
             j += 1
             while text[j] != '"':
                 j += 2 if text[j] == "\\" else 1
@@ -176,7 +176,7 @@ def _insert_entry(text, entry):
     head = text[:end].rstrip()
     sep = "," if not head.endswith("[") else ""
     new = head + sep + "\n" + block + "\n  " + text[end:]
-    json.loads(new)  # måste fortfarande vara giltig JSON
+    json.loads(new)  # must still be valid JSON
     return new
 
 
@@ -187,7 +187,7 @@ def addon_obj(name, repo, reg):
 
 
 def plan(reg, name, title, notes, slug, interface, notes_file=False, builds_on="", optional=False):
-    """(Plan, Addon). Inget ändras här. notes_file = användaren valde latest-added.txt (annars görs inget med den)."""
+    """(Plan, Addon). Nothing changes here. notes_file = the user chose latest-added.txt (otherwise nothing is done with it)."""
     name, slug = name.strip(), slug.strip()
     gh = setup.use_github()
     owner = _owner(reg) if gh else None
@@ -255,7 +255,7 @@ def plan(reg, name, title, notes, slug, interface, notes_file=False, builds_on="
     if user and email:
         p.commands += [(tr("Commit name as in the other addons"), g("config", "user.name", user)),
                        (tr("Commit e-mail as in the other addons"), g("config", "user.email", email))]
-    elif not _global_identity():   # git vet inte vem man är: ett namn så att commit fungerar
+    elif not _global_identity():   # git does not know who you are: a name so that commit works
         mail = f"{owner}@users.noreply.github.com" if owner else f"{name.lower()}@localhost"
         p.commands += [(tr("Commit name"), g("config", "user.name", owner or name)),
                        (tr("Commit e-mail"), g("config", "user.email", mail))]

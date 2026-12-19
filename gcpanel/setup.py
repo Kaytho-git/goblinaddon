@@ -1,12 +1,12 @@
-"""Programmets inställningar (state/setup.json) och guiden vid första starten: var WoW ligger, arbetsmappen
-(där registret addons.json och addonsens git-kataloger ligger), och om GitHub används eller bara git på datorn.
+"""The program's settings (state/setup.json) and the guide at first start: where WoW is, the work folder
+(where the registry addons.json and the addons' git directories are), and whether GitHub is used or only git on the computer.
 
-Den som redan har ett register bredvid programmet (../addons.json) får inställningarna ifyllda
-direkt och ser ingen guide. GOBLINADDON_STATE=<mapp> ger en annan state-mapp (prova som ny användare).
+Anyone who already has a registry next to the program (../addons.json) gets the settings filled in
+at once and sees no guide. GOBLINADDON_STATE=<folder> gives another state folder (try as a new user).
 
-GOBLINADDON_TEST=<mapp> = ren installation att prova på (tools/ren-installation.sh): state, arbetsmapp och
-inloggningarna för gh/claude/codex/gemini i egna tomma mappar där, och spelets AddOns rörs inte (inga länkar,
-inga befintliga mappar kopplas in). De vanliga inloggningarna och arbetsmappen är orörda.
+GOBLINADDON_TEST=<folder> = clean installation to try out (tools/ren-installation.sh): state, work folder and
+the logins for gh/claude/codex/gemini in their own empty folders there, and the game's AddOns is not touched (no links,
+no existing folders are connected). The usual logins and the work folder are untouched.
 """
 import glob
 import json
@@ -19,11 +19,11 @@ from . import proc
 
 PANEL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEST_DIR = os.path.abspath(os.path.expanduser(os.environ["GOBLINADDON_TEST"])) if os.environ.get("GOBLINADDON_TEST") else None
-# testläget: programmen (och terminalen för inloggningen) får egna tomma inställningsmappar
+# test mode: the programs (and the terminal for the login) get their own empty settings folders
 TEST_ENV = {"GOBLINADDON_STATE": "state", "GH_CONFIG_DIR": "login/gh", "CLAUDE_CONFIG_DIR": "login/claude",
             "CODEX_HOME": "login/codex", "GEMINI_CLI_HOME": "login/gemini"}
-# inloggningar som ligger i miljövariabler går före inställningsmapparna – i testläget tas de bort,
-# annars ser en ren installation inloggad ut
+# logins kept in environment variables take precedence over the settings folders – in test mode they are removed,
+# otherwise a clean installation looks logged in
 TEST_UNSET = ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN",
               "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN",
               "OPENAI_API_KEY", "CODEX_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY")
@@ -33,12 +33,12 @@ if TEST_DIR:
         os.makedirs(os.environ[_k], exist_ok=True)
     for _k in TEST_UNSET:
         os.environ.pop(_k, None)
-FROZEN = bool(getattr(sys, "frozen", False))   # färdigbyggt program (PyInstaller, goblinaddon.spec)
+FROZEN = bool(getattr(sys, "frozen", False))   # prebuilt program (PyInstaller, goblinaddon.spec)
 
 
 def user_data_dir():
-    """Där ett färdigbyggt program sparar sina inställningar – systemets vanliga plats, inte bredvid programmet
-    (programmappen kan vara skrivskyddad och byts ut vid en ny version)."""
+    """Where a prebuilt program keeps its settings – the system's usual place, not next to the program
+    (the program folder may be read-only and is replaced with a new version)."""
     home = os.path.expanduser("~")
     if sys.platform == "win32":
         return os.path.join(os.environ.get("APPDATA") or os.path.join(home, "AppData", "Roaming"), "GoblinAddon")
@@ -49,7 +49,7 @@ def user_data_dir():
 
 STATE_DIR = os.environ.get("GOBLINADDON_STATE") or (user_data_dir() if FROZEN else os.path.join(PANEL_DIR, "state"))
 SETUP = os.path.join(STATE_DIR, "setup.json")
-# källkoden i arbetsmappen: registret ../addons.json bredvid programmet fylls i utan guide (inte färdigbyggt)
+# the source code in the work folder: the registry ../addons.json next to the program is filled in without a guide (not prebuilt)
 LEGACY_WORKSPACE = None if FROZEN else os.path.dirname(PANEL_DIR)
 REGISTRY_NAME = "addons.json"
 FLAVOR = "_retail_"
@@ -72,7 +72,7 @@ def _read():
 
 
 def load():
-    """Inställningarna, eller None om guiden behövs. Ett befintligt ../addons.json fyller i dem utan guide."""
+    """The settings, or None if the guide is needed. An existing ../addons.json fills them in without a guide."""
     s = _read()
     if s:
         return s
@@ -102,12 +102,12 @@ def registry_path():
 
 
 def use_github():
-    """True = addonsen får repo på GitHub och Push; False = bara git på datorn."""
+    """True = the addons get a repo on GitHub and Push; False = only git on the computer."""
     s = load()
     return bool(s) and s.get("github") == "gh"
 
 
-# ── WoW-mappen ──
+# ── the WoW folder ──
 def is_wow(path):
     return bool(path) and os.path.isfile(os.path.join(path, ".build.info"))
 
@@ -135,7 +135,7 @@ def _candidates():
     elif sys.platform == "darwin":
         pats += [f"/Applications/{WOW_DIR}", f"{home}/Applications/{WOW_DIR}"]
     else:
-        # Wine-prefix: Lutris, Bottles, Steam (Proton), vanlig Wine – i hemmet och på andra diskar
+        # Wine prefix: Lutris, Bottles, Steam (Proton), plain Wine – in home and on other disks
         prefixes = [f"{home}/Games/*", f"{home}/.wine", f"{home}/.local/share/lutris/prefixes/*",
                     f"{home}/.var/app/net.lutris.Lutris/data/lutris/prefixes/*",
                     f"{home}/.local/share/bottles/bottles/*",
@@ -151,12 +151,12 @@ def _candidates():
 
 
 def find_wow():
-    """Alla WoW-mappar som hittas (med .build.info), bäst först: de med _retail_/Interface/AddOns."""
+    """All WoW folders found (with .build.info), best first: those with _retail_/Interface/AddOns."""
     seen, out = set(), []
     for pat in _candidates():
         for p in (glob.glob(pat) if any(c in pat for c in "*?[") else [pat]):
             p = os.path.normpath(p)
-            real = os.path.realpath(p)   # samma mapp via länk (/media → /run/media, pfx → prefix) bara en gång
+            real = os.path.realpath(p)   # the same folder via a link (/media → /run/media, pfx → prefix) only once
             if real not in seen and is_wow(p):
                 seen.add(real)
                 out.append(p)
@@ -164,7 +164,7 @@ def find_wow():
     return out
 
 
-# ── programmen: git, Claude Code, GitHub CLI ──
+# ── the programs: git, Claude Code, GitHub CLI ──
 def _run(args):
     try:
         r = subprocess.run(proc.resolve(args), capture_output=True, timeout=TIMEOUT,
@@ -175,9 +175,9 @@ def _run(args):
 
 
 def tools():
-    """Läget för git, gh och AI-programmen: {"git": {...}, "gh": {...}, "ai": {"claude": {...}, ...}}.
-    Tar några sekunder."""
-    from . import ai  # noqa: PLC0415 – ai importerar registry som importerar setup
+    """The state of git, gh and the AI programs: {"git": {...}, "gh": {...}, "ai": {"claude": {...}, ...}}.
+    Takes a few seconds."""
+    from . import ai  # noqa: PLC0415 – ai imports registry which imports setup
     out = {}
     git = shutil.which("git")
     out["git"] = {"installed": bool(git), "ready": bool(git),
@@ -201,23 +201,23 @@ def gh_status():
 
 
 def login_status(tool):
-    """Läget för ett program efter "Logga in" (gh eller en AI-leverantör) – guiden frågar tills det är klart."""
+    """The state of one program after "Log in" (gh or an AI provider) – the guide asks until it is done."""
     from . import ai  # noqa: PLC0415
     return gh_status() if tool == "gh" else ai.status(tool)
 
 
 def login_command(tool):
-    """Kommandot som loggar in i ett program (gh eller en AI-leverantör), eller None."""
+    """The command that logs in to a program (gh or an AI provider), or None."""
     from . import ai  # noqa: PLC0415
     if tool == "gh":
-        # testläget: token i testmappen, inte i datorns nyckelring (där den riktiga ligger)
+        # test mode: token in the test folder, not in the computer's keyring (where the real one is)
         return "gh auth login" + (" --insecure-storage" if TEST_DIR else "")
     p = ai.PROVIDERS.get(tool)
     return p["login"] if p else None
 
 
 def github_login():
-    """GitHub-kontot ur gh (sparas i setup.json när guiden kollat det), eller None."""
+    """The GitHub account from gh (saved in setup.json once the guide has checked it), or None."""
     s = load() or {}
     if s.get("github_user"):
         return s["github_user"]
@@ -228,10 +228,10 @@ def github_login():
 
 
 def terminal_command(cmd):
-    """Kommandot för att öppna en terminal som kör cmd (för "Logga in"), eller None.
-    Linux/Mac: i testläget följer inställningsmapparna med i kommandot (terminalen kan startas av en process som
-    inte ärvt dem, t.ex. gnome-terminal-server). Windows: ett eget konsolfönster (open_terminal) som får miljön
-    direkt (terminal_env) – ingen `set "…"` i kommandot, för cmd.exe förstår inte Pythons citering (\\")."""
+    """The command to open a terminal that runs cmd (for "Log in"), or None.
+    Linux/Mac: in test mode the settings folders go along in the command (the terminal may be started by a process that
+    has not inherited them, e.g. gnome-terminal-server). Windows: a console window of its own (open_terminal) that gets the environment
+    directly (terminal_env) – no `set "…"` in the command, since cmd.exe does not understand Python's quoting (\\")."""
     if sys.platform == "win32":
         return ["cmd.exe", "/k", cmd]
     env = {k: os.environ[k] for k in TEST_ENV} if TEST_DIR else {}
@@ -250,7 +250,7 @@ def terminal_command(cmd):
 
 
 def terminal_env():
-    """Miljön för terminalen: i testläget testmapparna och inga inloggningar i miljövariabler."""
+    """The environment for the terminal: in test mode the test folders and no logins in environment variables."""
     env = dict(os.environ)
     if TEST_DIR:
         env.update({k: os.path.join(TEST_DIR, sub) for k, sub in TEST_ENV.items()})
@@ -260,7 +260,7 @@ def terminal_env():
 
 
 def open_terminal(cmd):
-    """Öppnar en terminal som kör cmd ("Logga in"). "" = öppnad, "none" = ingen terminal, annars felet."""
+    """Opens a terminal that runs cmd ("Log in"). "" = opened, "none" = no terminal, otherwise the error."""
     argv = terminal_command(cmd)
     if not argv:
         return "none"
@@ -274,7 +274,7 @@ def open_terminal(cmd):
     return ""
 
 
-# ── guiden klar ──
+# ── guide finished ──
 def empty_registry(wow_root):
     return {
         "_about": "The list of your WoW addons, written by GoblinAddon. {AddOns} = the game's AddOns folder, "
@@ -285,13 +285,13 @@ def empty_registry(wow_root):
 
 
 def _t(text, **kw):
-    from .i18n import t  # noqa: PLC0415 – i18n importerar setup
+    from .i18n import t  # noqa: PLC0415 – i18n imports setup
     return t(text, **kw)
 
 
 def finish(wow_root, ws, github):
-    """Sparar valen. Skapar arbetsmappen och ett tomt register om det inte finns; finns ett, sätts bara
-    WoW-mappen i det. Returnerar en lista med vad som gjordes."""
+    """Saves the choices. Creates the work folder and an empty registry if there is none; if there is one, only
+    the WoW folder is set in it. Returns a list of what was done."""
     done = []
     if not is_wow(wow_root):
         raise ValueError(_t("Not a WoW folder (no .build.info): {path}", path=wow_root))
@@ -321,7 +321,7 @@ def github_login_now():
 
 
 def set_wow(wow_root, reg=None):
-    """Byter WoW-mapp i registret (paths), resten av filen orörd."""
+    """Changes the WoW folder in the registry (paths), the rest of the file untouched."""
     reg = reg or registry_path()
     with open(reg, encoding="utf-8") as f:
         text = f.read()
@@ -334,7 +334,7 @@ def set_wow(wow_root, reg=None):
         if k in old:
             text = text.replace(json.dumps(old[k], ensure_ascii=False), json.dumps(new_paths[k], ensure_ascii=False), 1)
     data2 = json.loads(text)
-    if data2.get("paths", {}).get("wow_root") != wow_root:   # handskriven stil gick inte – skriv om hela
+    if data2.get("paths", {}).get("wow_root") != wow_root:   # hand-written style did not work – rewrite the whole thing
         data["paths"] = new_paths
         text = json.dumps(data, indent=2, ensure_ascii=False) + "\n"
     with open(reg, "w", encoding="utf-8") as f:

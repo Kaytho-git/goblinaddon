@@ -1,22 +1,22 @@
-"""luacheck som följer med GoblinAddon: Lua-källkoden i vendor/luacheck körd med Lua 5.4 inbyggd i lupa (Python-paket
-med färdiga hjulpaket för Linux, Windows och Mac). Samma flaggor och samma utdata som programmet luacheck, så
-anroparna (gitinfo, editor, apicheck) märker ingen skillnad. Inget behöver installeras.
+"""The luacheck bundled with GoblinAddon: the Lua source in vendor/luacheck run with Lua 5.4 built into lupa (a Python package
+with prebuilt wheels for Linux, Windows and Mac). The same flags and the same output as the luacheck program, so
+the callers (gitinfo, editor, apicheck) notice no difference. Nothing needs installing.
 
-Körs som ett eget program (proc.luacheck_argv): stdin ("-" = texten i editorn), cwd, os.exit och tidsgränsen fungerar då
-som för det vanliga programmet. Fristående skript: importerar inget ur gcpanel (startas med sökvägen, inte -m).
+Runs as a program of its own (proc.luacheck_argv): stdin ("-" = the text in the editor), cwd, os.exit and the timeout then work
+as for the ordinary program. Standalone script: imports nothing from gcpanel (started with the path, not -m).
     python3 gcpanel/luacheck_run.py . --formatter plain --codes
-lfs (LuaFileSystem, skrivet i C) ersätts av en liten egen version: luacheck använder bara attributes, dir,
-currentdir och mkdir.
+lfs (LuaFileSystem, written in C) is replaced by a small version of our own: luacheck only uses attributes, dir,
+currentdir and mkdir.
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 VENDOR = os.path.join(os.path.dirname(HERE), "vendor", "luacheck")
-if getattr(sys, "frozen", False):   # färdigbyggt program (PyInstaller): filerna ligger bredvid
+if getattr(sys, "frozen", False):   # prebuilt program (PyInstaller): the files are next to it
     VENDOR = os.path.join(getattr(sys, "_MEIPASS", os.path.dirname(sys.executable)), "vendor", "luacheck")
 
-# lfs i Lua med hjälp från Python (py.*). Fel som lfs: dir kastar "cannot open <sökväg>: <fel>", attributes ger nil, fel.
+# lfs in Lua with help from Python (py.*). Errors like lfs: dir raises "cannot open <path>: <error>", attributes returns nil, error.
 LFS = r"""
 local py = ...
 local lfs = {_VERSION = "GoblinAddon lfs"}
@@ -62,9 +62,9 @@ def _lua_path(*parts):
 
 
 def run(args):
-    """Kör luacheck med args (som på kommandoraden). Avslutar processen med luacheck:s egen kod."""
+    """Runs luacheck with args (as on the command line). Exits the process with luacheck's own code."""
     try:
-        import lupa.lua54 as lupa   # luacheck 1.2.0 är gjort för Lua 5.1–5.4 (lupa:s standard är 5.5)
+        import lupa.lua54 as lupa   # luacheck 1.2.0 is made for Lua 5.1–5.4 (lupa's default is 5.5)
     except ImportError:
         sys.stderr.write("luacheck: the Python package lupa is missing (pip install lupa)\n")
         sys.exit(4)
@@ -95,11 +95,11 @@ def run(args):
     py = lua.table_from({"stat": stat, "listdir": listdir, "getcwd": os.getcwd, "mkdir": mkdir})
     g = lua.globals()
     g.package.loaded["lfs"] = lua.execute(LFS, py)
-    # lupa stänger av io.popen; luacheck kör bara `uname -s` (var den globala .luacheckrc ligger på Mac/Linux)
+    # lupa disables io.popen; luacheck only runs `uname -s` (where the global .luacheckrc is on Mac/Linux)
     lua.execute(POPEN, "Darwin" if sys.platform == "darwin" else "Linux")
     g.package.path = ";".join([_lua_path("?.lua"), _lua_path("?", "init.lua"), str(g.package.path)])
     g.arg = lua.table_from({0: "luacheck", **{i + 1: a for i, a in enumerate(args)}})
-    lua.execute('require "luacheck.main"')   # skriver resultatet och avslutar med os.exit(kod)
+    lua.execute('require "luacheck.main"')   # writes the result and exits with os.exit(code)
     sys.exit(0)
 
 

@@ -1,6 +1,6 @@
-// Uppdatering av GoblinAddon själv (gcpanel/update.py): vad som är nytt på GitHub, sedan Uppdatera.
-// Källkoden: commits som inte finns här (rubrik + text), planen (git pull --ff-only) visas före, sedan omstart.
-// Färdigbyggt: releaserna som är nyare än den här versionen, och Ladda ner (filen för det här systemet).
+// Update of GoblinAddon itself (gcpanel/update.py): what is new on GitHub, then Update.
+// Source: commits that are not here (title + body), the plan (git pull --ff-only) shown first, then restart.
+// Prebuilt: the releases newer than this version, and Download (the file for this system).
 import QtQuick
 import "Goblin" as G
 
@@ -48,7 +48,7 @@ Pop {
             id: col
             width: fl.width - 20
             spacing: 18
-            // ── vad som är nytt, nyast först ──
+            // ── what is new, newest first ──
             Repeater {
                 model: up.info.changes || []
                 Column {
@@ -93,7 +93,7 @@ Pop {
                 font.family: "IBM Plex Sans"
                 font.pixelSize: G.Type.small
             }
-            // ── källkoden: planen som körs (CLAUDE.md: allt som ändrar något visas före) ──
+            // ── source: the plan that runs (CLAUDE.md: everything that changes something is shown first) ──
             Rectangle {
                 visible: up.git && up.info.available === true && up.phase === ""
                 width: col.width
@@ -112,7 +112,7 @@ Pop {
                     font.pixelSize: G.Type.small
                 }
             }
-            // ── efteråt ──
+            // ── afterwards ──
             Text {
                 visible: up.phase === "failed"
                 width: col.width

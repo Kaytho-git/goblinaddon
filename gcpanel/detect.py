@@ -1,6 +1,6 @@
-"""Läser en addon och fyller i registrets fält åt användaren: var versionen står (toc, i koden eller ur taggen),
-changelog-stilen, taggstilen, release-workflow och .pkgmeta. Används av importen (filerna via GitHub) och av
-Lägg till befintlig addon (filerna i AddOns-mappen). Läser bara, ändrar aldrig något.
+"""Reads an addon and fills in the registry's fields for the user: where the version is (toc, in the code or from the tag),
+the changelog style, the tag style, release workflow and .pkgmeta. Used by the import (the files via GitHub) and by
+Add existing addon (the files in the AddOns folder). Only reads, never changes anything.
 """
 import os
 import re
@@ -45,13 +45,13 @@ def tag_prefix(tags):
 
 
 def code_files(paths):
-    """De .lua-filer där versionen kan stå: inte i inbäddade bibliotek (Libs/ …)."""
+    """The .lua files where the version can be: not in embedded libraries (Libs/ …)."""
     return [p for p in paths if p.lower().endswith(".lua") and not LIB_DIRS.search(p)]
 
 
 def version_files(texts, version):
-    """[{file, pattern}] för raderna i koden som har toc-versionen, t.ex. `ADDON_VERSION = "1.2.3"`.
-    Bara när raden är den enda med versionen i filen (Släpp byter den första som passar mönstret)."""
+    """[{file, pattern}] for the lines in the code that have the toc version, e.g. `ADDON_VERSION = "1.2.3"`.
+    Only when the line is the only one with the version in the file (Release replaces the first that matches the pattern)."""
     if not version or version.startswith("@") or not re.match(r"^\d+(\.\d+)+$", version):
         return []
     rx = re.compile(VERSION_ASSIGN_RE + re.escape(version) + r"(?P=q)", re.I)
@@ -68,8 +68,8 @@ def version_files(texts, version):
 
 
 def parse_pkgmeta(text):
-    """Det GoblinAddon behöver ur .pkgmeta (YAML, men bara den enkla formen som packagern använder):
-    {"package_as", "ignore": [...], "externals": {mapp: url}}."""
+    """What GoblinAddon needs from .pkgmeta (YAML, but only the simple form the packager uses):
+    {"package_as", "ignore": [...], "externals": {folder: url}}."""
     out = {"package_as": None, "ignore": [], "externals": {}}
     key = sub = None
     for raw in (text or "").splitlines():
@@ -99,8 +99,8 @@ def parse_pkgmeta(text):
 
 
 def summary(paths, read, tags, tocs, max_code=None):
-    """Registrets fält för en addon. paths = filerna (relativa, '/'), read(rel) -> text, tags = taggarnas namn,
-    tocs = addonens toc-filer. max_code = högst så många .lua-filer läses (via GitHub: ett anrop per fil)."""
+    """The registry's fields for an addon. paths = the files (relative, '/'), read(rel) -> text, tags = the tags' names,
+    tocs = the addon's toc files. max_code = at most this many .lua files are read (via GitHub: one call per file)."""
     toc_text = read(tocs[0]) if tocs else ""
     version = toc.parse_version(toc_text) if toc_text else None
     code = {}
@@ -129,7 +129,7 @@ def summary(paths, read, tags, tocs, max_code=None):
 
 
 def local_paths(folder, limit=4000):
-    """Filerna i en mapp (relativa, '/'), utan .git. Högst `limit` (en addon med tusentals filer läses inte hel)."""
+    """The files in a folder (relative, '/'), without .git. At most `limit` (an addon with thousands of files is not read whole)."""
     out = []
     for root, dirs, files in os.walk(folder):
         dirs[:] = sorted(d for d in dirs if d != ".git")

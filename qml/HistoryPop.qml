@@ -1,4 +1,4 @@
-// Historik: alla tidigare chattar med Claude för en addon, äldst först, en rubrik per session (state/chats/).
+// History: all earlier chats with Claude for an addon, oldest first, one heading per session (state/chats/).
 import QtQuick
 import "Goblin" as G
 

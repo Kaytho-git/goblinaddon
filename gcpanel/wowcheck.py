@@ -1,14 +1,14 @@
-"""Felkollen (luacheck) för addons utan egen .luacheckrc: en inbyggd konfiguration med WoW:s globaler, så att
-den som inte skrivit en .luacheckrc ändå får mer än syntaxfel. Den skrivs i state/luacheck/<addon>.luacheckrc,
-aldrig i addonens repo.
+"""The lint (luacheck) for addons without their own .luacheckrc: a built-in configuration with WoW's globals, so that
+anyone who has not written a .luacheckrc still gets more than syntax errors. It is written in state/luacheck/<addon>.luacheckrc,
+never in the addon's repo.
 
-Bara syntaxfel (0xx) och globaler (1xx) kollas: stavfel i ett API-namn och globaler som sätts av misstag (taint,
-krockar med andra addons) – det som går sönder i spelet. Godkända globaler:
-  - WoW:s API, konstanter och ramar ur wowapi-indexet (state/wowapi/index.json, hämtas av wowapi.py),
-  - addonens egna: SavedVariables i toc:n, det som sätts på toppnivån i dess .lua-filer (`Namn = …`,
-    `function Namn(`) och ramar med namn i dess .xml.
-Har repot en .luacheckrc gäller den i stället (config_for → None). Finns inget wowapi-index: None (då bara
-syntaxfel i editorn, som förut).
+Only syntax errors (0xx) and globals (1xx) are checked: typos in an API name and globals set by mistake (taint,
+clashes with other addons) – what breaks in the game. Allowed globals:
+  - WoW's API, constants and frames from the wowapi index (state/wowapi/index.json, fetched by wowapi.py),
+  - the addon's own: SavedVariables in the toc, what is set at the top level in its .lua files (`Name = …`,
+    `function Name(`) and named frames in its .xml.
+If the repo has a .luacheckrc it applies instead (config_for → None). If there is no wowapi index: None (then only
+syntax errors in the editor, as before).
 """
 import hashlib
 import json
@@ -27,8 +27,8 @@ SV_RE = re.compile(r"^##\s*SavedVariables(?:PerCharacter)?\s*:\s*(.+?)\s*$", re.
 NAME = re.compile(r"^[A-Za-z_]\w*$")
 SKIP_DIRS = re.compile(r"(?i)^(libs?|libraries|embeds?|vendor|\.git|\.github|docs|tests)$")
 
-# Ramar, typsnitt och tabeller som bara definieras i Blizzards XML (eller långt in i en fil): med här tills
-# wowapi-indexet hämtats om (build_index tar med XML-namnen sedan dec 2026)
+# Frames, fonts and tables only defined in Blizzard's XML (or far into a file): included here until
+# the wowapi index has been refetched (build_index includes the XML names since Dec 2026)
 COMMON = """UIParent WorldFrame SlashCmdList hash_SlashCmdList DEFAULT_CHAT_FRAME ChatFrame1 GameTooltip ItemRefTooltip
 StaticPopupDialogs Minimap MinimapCluster SettingsPanel InterfaceOptionsFrame GameMenuFrame PlayerFrame TargetFrame
 FocusFrame PartyFrame CompactRaidFrameContainer ObjectiveTrackerFrame ProfessionsFrame ProfessionsCustomerOrdersFrame
@@ -43,7 +43,7 @@ _wow_cache = {"key": None, "names": None}
 
 
 def wow_globals():
-    """Namnen på WoW:s globaler ur wowapi-indexet (sorterade), eller None om indexet inte hämtats."""
+    """The names of WoW's globals from the wowapi index (sorted), or None if the index has not been fetched."""
     try:
         st = os.stat(wowapi.INDEX)
     except OSError:
@@ -67,7 +67,7 @@ def wow_globals():
 
 
 def own_globals(addon):
-    """Addonens egna globaler: SavedVariables, toppnivån i .lua-filerna och namngivna ramar i .xml."""
+    """The addon's own globals: SavedVariables, the top level of the .lua files and named frames in .xml."""
     out = set()
     for t in addon.toc:
         try:
@@ -120,7 +120,7 @@ def config_text(own, wow):
 
 
 def config_for(addon):
-    """Sökvägen till den inbyggda konfigurationen för addonen, eller None (egen .luacheckrc, inget index)."""
+    """The path to the built-in configuration for the addon, or None (own .luacheckrc, no index)."""
     if os.path.isfile(addon.path(".luacheckrc")):
         return None
     wow = wow_globals()
@@ -151,16 +151,16 @@ UNDEFINED = re.compile(r"^(?P<file>.+?):(?P<line>\d+):\d+(?:-\d+)?: \(W113\) acc
 
 
 def guarded(name, text):
-    """Inget fel: en konstant med bara versaler, eller så kollar koden själv att namnet finns (`if X then`, `X and`, `X or`, `not X`, `tonumber(X) or`) –
-    bakåtkompatibel kod för ett API som tagits bort. Det är inget fel."""
+    """Not an error: a constant in all capitals, or the code itself checks that the name exists (`if X then`, `X and`, `X or`, `not X`, `tonumber(X) or`) –
+    backwards-compatible code for an API that has been removed. That is not an error."""
     n = re.escape(name)
-    if CONSTANT.match(name):   # CANCEL, STANDARD_TEXT_FONT …: WoW:s texter och konstanter (GlobalStrings)
+    if CONSTANT.match(name):   # CANCEL, STANDARD_TEXT_FONT …: WoW's texts and constants (GlobalStrings)
         return True
     return re.search(rf"\b(?:if|and|or|not|elseif)\s+{n}\b|\b{n}\)?\s+(?:and|or|then|~=|==)", text) is not None
 
 
 def drop_guarded(lines, read):
-    """Raderna från luacheck utan W113 för namn som koden själv kollar. read(fil) -> filens text."""
+    """The lines from luacheck without W113 for names the code itself checks. read(file) -> the file's text."""
     texts, out = {}, []
     for ln in lines:
         m = UNDEFINED.match(ln)
@@ -175,7 +175,7 @@ def drop_guarded(lines, read):
 
 
 def args_for(addon):
-    """Det som läggs till luacheck:s kommandorad: egen .luacheckrc → [], inbyggd → --config, annars bara syntax."""
+    """What is added to luacheck's command line: own .luacheckrc → [], built-in → --config, otherwise only syntax."""
     if os.path.isfile(addon.path(".luacheckrc")):
         return []
     path = config_for(addon)
@@ -186,7 +186,7 @@ LINE = re.compile(r"^(?P<file>.+?):(?P<line>\d+):(?P<col>\d+)(?:-\d+)?: \((?P<co
 
 
 def parse(text):
-    """luacheck:s rader → [{file, line, col, code, message}] (för listan i fönstret)."""
+    """luacheck's lines → [{file, line, col, code, message}] (for the list in the window)."""
     out = []
     for ln in (text or "").splitlines():
         m = LINE.match(ln.strip())
@@ -197,7 +197,7 @@ def parse(text):
 
 
 def prompt(addon_name, text):
-    """Frågan till AI:n: varningarna från felkollen."""
+    """The question for the AI: the warnings from the lint."""
     from .i18n import t  # noqa: PLC0415
     head = "The error check (luacheck) reports this in {name}. Fix what is really wrong; an API that no longer exists gets its replacement. If a warning is not a problem, say why and leave the code as it is."  # noqa: E501
     return t(head, name=addon_name) + "\n\n" + "\n".join((text or "").splitlines()[:60])

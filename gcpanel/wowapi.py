@@ -1,14 +1,14 @@
-"""WoW:s API för editorn (hovring, förslag, parameterhjälp) – GoblinAddons egen kopia, samma för alla användare.
-Ingen data följer med programmet: indexet hämtas från två källor på GitHub och sparas i state/wowapi/index.json.
-- Ketho/BlizzardInterfaceResources: det som finns i spelet (globala funktioner, ramtyper och metoder, händelser).
-- Gethe/wow-ui-source: Blizzards egen kod – dokumentationen (argument, returvärden, händelsernas värden), exempel på
-  anrop för odokumenterade funktioner, gamla namn som finns kvar ett tag (Deprecated_*).
-Läsaren och indexet (lua_tables, build_index) kopierades från Kakans wowapi (GOBLINCAKES) och har samma format,
-men de två lever var för sig: GoblinAddon läser aldrig Kakans index och beror inte på GOBLINCAKES.
-- ensure(interface, net): hämtar om indexet saknas, är äldre än en vecka eller gäller ett annat Interface-nummer.
-  Källorna uppdateras ofta en dag efter patchen: hämtat inom ett dygn efter ny patch → hämtas igen dagen efter.
-- load(): hela indexet (API-kollen vid patch, apicalls).
-- editor_json(): utdraget som editorn (editor/index.html) får, som text (skickas en gång per start).
+"""WoW's API for the editor (hover, suggestions, parameter help) – GoblinAddon's own copy, the same for all users.
+No data ships with the program: the index is fetched from two sources on GitHub and saved in state/wowapi/index.json.
+- Ketho/BlizzardInterfaceResources: what exists in the game (global functions, frame types and methods, events).
+- Gethe/wow-ui-source: Blizzard's own code – the documentation (arguments, return values, the events' payloads), examples of
+  calls for undocumented functions, old names that remain for a while (Deprecated_*).
+The reader and the index (lua_tables, build_index) were copied from Kakan's wowapi (GOBLINCAKES) and have the same format,
+but the two live separately: GoblinAddon never reads Kakan's index and does not depend on GOBLINCAKES.
+- ensure(interface, net): fetches if the index is missing, older than a week or for another Interface number.
+  The sources are often updated a day after the patch: fetched within a day after a new patch → fetched again the day after.
+- load(): the whole index (the API check at patch, apicalls).
+- editor_json(): the extract the editor (editor/index.html) gets, as text (sent once per start).
 """
 import io
 import json
@@ -26,14 +26,14 @@ SOURCE = "https://codeload.github.com/Gethe/wow-ui-source/tar.gz/refs/heads/live
 KETHO = "https://raw.githubusercontent.com/Ketho/BlizzardInterfaceResources/live/Resources/"
 KETHO_FILES = ("GlobalAPI", "FrameXML", "Events", "WidgetAPI")
 MAX_AGE = 7 * 86400
-EARLY_AGE = 20 * 3600     # hämtat strax efter en patch: igen efter ett knappt dygn
+EARLY_AGE = 20 * 3600     # fetched shortly after a patch: again after just under a day
 DOCS = "Blizzard_APIDocumentationGenerated/"
 LONG_LINE = 3000
 ABSTRACT = {"FrameScriptObject", "Object", "ScriptObject", "ScriptRegion", "Region", "FontInstance", "TextureBase",
-            "Animation", "ScriptRegionResizing"}   # delar andra ärver – inget CreateFrame gör
+            "Animation", "ScriptRegionResizing"}   # parts others inherit – no CreateFrame makes them
 
 
-# ── Lua-tabellerna och indexet (som i Kakans wowapi) ──
+# ── the Lua tables and the index (as in Kakan's wowapi) ──
 TOKEN = re.compile(r'\s+|--\[\[.*?\]\]|--[^\n]*|"((?:\\.|[^"\\])*)"|\'((?:\\.|[^\'\\])*)\'|(0x[\da-fA-F]+|-?\d[\d.]*(?:e[-+]?\d+)?)'
                    r'|([A-Za-z_][\w.]*)|(.)', re.S)
 
@@ -160,7 +160,7 @@ def build_index(archive, ketho):
                 continue
             if member.name.endswith(".xml"):
                 tags.update(XML_TAG.findall(text))
-                defined.update(XML_GLOBAL.findall(text))   # ramar och typsnitt med namn (UIParent, GameFontNormal …)
+                defined.update(XML_GLOBAL.findall(text))   # frames and fonts with names (UIParent, GameFontNormal …)
                 continue
             code = re.sub(r"--\[\[.*?\]\]|--[^\n]*", "", text, flags=re.S)
             for line in code.splitlines():
@@ -202,7 +202,7 @@ def build_index(archive, ketho):
 
 
 
-# ── hämtningen ──
+# ── the fetch ──
 def _get(url, timeout=120):
     req = urllib.request.Request(url, headers={"User-Agent": "GoblinAddon"})
     with urllib.request.urlopen(req, timeout=timeout) as r:
@@ -226,7 +226,7 @@ def _write(data):
 
 
 def _fetched(path):
-    """När indexet i filen hämtades (0 = finns inte). Läser bara början av filen."""
+    """When the index in the file was fetched (0 = does not exist). Reads only the start of the file."""
     try:
         with open(path, encoding="utf-8") as f:
             m = re.search(r'"fetched":\s*(\d+)', f.read(200))
@@ -236,7 +236,7 @@ def _fetched(path):
 
 
 def info():
-    """{fetched, interface, early} för vårt index, eller None."""
+    """{fetched, interface, early} for our index, or None."""
     try:
         with open(INDEX + ".info", encoding="utf-8") as f:
             return json.load(f)
@@ -252,7 +252,7 @@ def _set_info(fetched, interface, early):
 
 
 def needed(interface):
-    """Varför indexet behöver hämtas, eller "" (det vi har duger)."""
+    """Why the index needs fetching, or "" (what we have will do)."""
     i = info()
     if not i:
         return "missing"
@@ -267,19 +267,19 @@ def needed(interface):
 
 
 def ensure(interface, net=True, force=False):
-    """Ser till att indexet finns och är aktuellt: hämtas från källorna (net). Returnerar
-    "" (oförändrat), "fetched" eller felet som text. Körs i en tråd (hämtningen tar en halv minut).
-    force = hämta från källorna nu (Inställningar → Hämta nu)."""
+    """Makes sure the index exists and is current: fetched from the sources (net). Returns
+    "" (unchanged), "fetched" or the error as text. Runs in a thread (the fetch takes half a minute).
+    force = fetch from the sources now (Settings → Fetch now)."""
     why = "force" if force else needed(interface)
     if not why:
         return ""
-    patch = why == "patch"   # hämtat strax efter en patch: källorna kan ligga efter → igen om ett dygn
+    patch = why == "patch"   # fetched shortly after a patch: the sources may lag → again in a day
     if not net:
         return ""
     try:
         ketho = {name: _get(f"{KETHO}{name}.lua", 60).decode("utf-8", "replace") for name in KETHO_FILES}
         data = build_index(_get(SOURCE), ketho)
-    except Exception as e:  # noqa: BLE001 – inget nät: det gamla gäller
+    except Exception as e:  # noqa: BLE001 – no network: the old one applies
         return str(e)[:200]
     if not data["widgets"] or len(data["globals"]) < 1000:
         return "the sources did not look as expected"
@@ -292,7 +292,7 @@ _loaded = None   # (fetched, indexet)
 
 
 def load():
-    """Hela indexet (dict), eller None. Läses om när det hämtats på nytt."""
+    """The whole index (dict), or None. Reread when it has been fetched anew."""
     global _loaded
     i = info()
     if not i:
@@ -304,8 +304,8 @@ def load():
     return data
 
 
-# ── utdraget till editorn ──
-# Lua 5.1:s bibliotek som spelet har (namnen finns i indexet, men utan argument): parameterhjälpen och hovringen
+# ── the extract for the editor ──
+# Lua 5.1's libraries that the game has (the names are in the index, but without arguments): the parameter help and the hover
 LUA51 = {
     "string.format": ("formatstring, ...", "string"), "string.sub": ("s, i, j", "string"),
     "string.find": ("s, pattern, init, plain", "start, end, ..."), "string.match": ("s, pattern, init", "..."),
@@ -338,10 +338,10 @@ def _lua51(funcs):
 
 
 def editor_json():
-    """Det editorn behöver, som JSON-text ("" = inget index ännu):
-    f = dokumenterade funktioner {namn: [argument, returvärden, text]}, g = globala namn, n = C_…-funktionerna,
-    e = händelserna {namn: [värden, text]}, w = ramtyperna {namn: [ärver, metoder]}, md = metodernas dokumentation,
-    d = gamla namn {namn: nytt}, x = exempel ur Blizzards kod (odokumenterade), ft = ramtyper för CreateFrame."""
+    """What the editor needs, as JSON text ("" = no index yet):
+    f = documented functions {name: [arguments, return values, text]}, g = global names, n = the C_… functions,
+    e = the events {name: [payload, text]}, w = the frame types {name: [inherits, methods]}, md = the methods' documentation,
+    d = old names {name: new}, x = examples from Blizzard's code (undocumented), ft = frame types for CreateFrame."""
     data = _read(INDEX)
     if not data:
         return ""

@@ -1,12 +1,12 @@
-"""Tillägg till någon annans addon (registrets builds_on): en egen addon som bygger på en annan (originalet)
-och bara läser den – originalet ändras aldrig.
+"""Add-on to someone else's addon (the registry's builds_on): an addon of one's own that builds on another (the original)
+and only reads it – the original is never changed.
 
-- AI:n får läsa originalet via en kopia av dess kod i state/reference/<original>/ (add_dirs till alla tre
-  CLI:erna). Originalet i AddOns får aldrig en skrivväg, oavsett vilken AI som körs – det som AI:n skulle ändra i
-  kopian kastas när den läses om.
-- Kopian är också "senast kollade versionen": när originalet i AddOns uppdateras (toc-versionen eller filerna
-  ändras) visar state() det, diff_text() ger vad som ändrats i koden och prompt() ber AI:n kolla att det
-  tillägget använder (funktioner, tabeller, ramar, events) finns kvar. Sedan läses kopian om (snapshot).
+- The AI may read the original via a copy of its code in state/reference/<original>/ (add_dirs for all three
+  CLIs). The original in AddOns never gets a write path, whichever AI runs – whatever the AI would change in
+  the copy is thrown away when it is reread.
+- The copy is also "the last checked version": when the original in AddOns is updated (the toc version or the files
+  change) state() shows it, diff_text() gives what changed in the code and prompt() asks the AI to check that what
+  the add-on uses (functions, tables, frames, events) still exists. Then the copy is reread (snapshot).
 """
 import difflib
 import hashlib
@@ -52,7 +52,7 @@ def _files(path):
 
 
 def version_of(path):
-    """## Version i originalets toc (den som heter som mappen), eller ""."""
+    """## Version in the original's toc (the one named like the folder), or ""."""
     name = os.path.basename(path.rstrip("/\\")).lower()
     try:
         tocs = sorted(f for f in os.listdir(path) if f.lower().endswith(".toc"))
@@ -69,7 +69,7 @@ def version_of(path):
 
 
 def signature(path):
-    """Ändras när originalets kod ändras (filernas namn och storlek)."""
+    """Changes when the original's code changes (the files' names and sizes)."""
     h = hashlib.sha1()
     for rel, size in _files(path):
         h.update(f"{rel}\0{size}\n".encode("utf-8"))
@@ -85,7 +85,7 @@ def _meta(base):
 
 
 def snapshot(addons_dir, base):
-    """Kopian av originalets kod (läses om helt). Returnerar mappen, eller None om originalet inte finns."""
+    """The copy of the original's code (reread completely). Returns the folder, or None if the original does not exist."""
     src = installed(addons_dir, base)
     if not src:
         return None
@@ -108,7 +108,7 @@ def snapshot(addons_dir, base):
 
 
 def state(addons_dir, addon):
-    """{base, installed, now, seen, changed} för ett tillägg, eller None. Första gången görs kopian (tyst)."""
+    """{base, installed, now, seen, changed} for an add-on, or None. The first time the copy is made (silently)."""
     base = addon.builds_on
     if not base:
         return None
@@ -125,7 +125,7 @@ def state(addons_dir, addon):
 
 
 def diff_text(addons_dir, base, limit=14000):
-    """Vad som ändrats i originalets kod sedan kopian: filerna, och en unified diff (avkortad)."""
+    """What changed in the original's code since the copy: the files, and a unified diff (truncated)."""
     src, ref = installed(addons_dir, base), ref_dir(base)
     if not src:
         return ""
@@ -160,7 +160,7 @@ def prompt(addon, base, st, diff):
 
 
 def note(addon):
-    """Första meddelandet i en ny session: var originalet finns och reglerna (alla tre AI:erna)."""
+    """The first message in a new session: where the original is and the rules (all three AIs)."""
     base = addon.builds_on
     return (f"[{addon.name} is an add-on to {base}, which someone else wrote. A read-only copy of {base}'s code is in "
             f"{ref_dir(base)} – read it to find what {base} offers: its public API, callbacks, events, global tables "
@@ -170,7 +170,7 @@ def note(addon):
 
 
 def rules_md(base, optional):
-    """Stycket i AGENTS.md för ett nytt tillägg."""
+    """The section in AGENTS.md for a new add-on."""
     dep = "## OptionalDeps" if optional else "## Dependencies"
     return f"""
 ## Builds on {base}

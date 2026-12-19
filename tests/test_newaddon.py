@@ -1,4 +1,4 @@
-"""Ny addon utan GitHub, som en ny användare: planen räknas ut utan ändringar, sedan körs exakt den."""
+"""New addon without GitHub, as a new user: the plan is computed without changes, then exactly that runs."""
 import os
 
 from conftest import git
@@ -27,7 +27,7 @@ def test_create_and_save_version(workspace):
     release.execute(p, a)
     assert sorted(f for f in os.listdir(a.workdir) if f != ".git") == ["AGENTS.md", "CLAUDE.md", "Goblin.lua", "Goblin.toc",
                                                                        "docs"]
-    # reglerna står en gång (AGENTS.md, kort), CLAUDE.md hämtar in dem, detaljerna i docs/notes.md
+    # the rules are stated once (AGENTS.md, short), CLAUDE.md pulls them in, the details in docs/notes.md
     agents = open(os.path.join(a.workdir, "AGENTS.md")).read()
     assert len(agents.encode()) < 2048 and newaddon.DETAILS_FILE in agents
     assert open(os.path.join(a.workdir, "CLAUDE.md")).read().strip() == "@AGENTS.md"
@@ -39,11 +39,11 @@ def test_create_and_save_version(workspace):
     assert added and added.repo == "" and added.workdir == a.workdir
     toc = open(os.path.join(a.workdir, "Goblin.toc")).read()
     assert "## Interface: 110207" in toc
-    # utan valet läggs ingen anteckningsfil till och inget skrivs i exclude
+    # without the choice no notes file is added and nothing is written in exclude
     assert newaddon.NOTES_FILE not in open(os.path.join(a.gitdir, "info", "exclude")).read()
     assert newaddon.NOTES_FILE not in agents
 
-    # "Spara version" (ingen GitHub): en commit på datorn, ingen push
+    # "Save version" (no GitHub): a commit on the computer, no push
     assert not release.push_plan(added, "Nothing").ok
     with open(os.path.join(a.workdir, "Goblin.lua"), "a") as f:
         f.write("-- changed\n")
@@ -56,7 +56,7 @@ def test_create_and_save_version(workspace):
 
 
 def test_blockers(workspace):
-    assert not _plan("1bad")[0].ok                   # börjar med siffra
+    assert not _plan("1bad")[0].ok                   # starts with a digit
     assert not _plan("Bad name")[0].ok
     p, a = _plan("Twice")
     release.execute(p, a)
@@ -65,7 +65,7 @@ def test_blockers(workspace):
 
 
 def test_no_shell_in_steps(workspace):
-    """Inga steg via sh/bash/cmd – de finns inte på alla system."""
+    """No steps via sh/bash/cmd – they do not exist on every system."""
     p, a = _plan("NoShell", notes_file=True)
     assert p.ok
     for _, argv in p.first + p.commands:
@@ -76,7 +76,7 @@ def test_no_shell_in_steps(workspace):
 
 
 def test_notes_file_when_chosen(workspace):
-    """latest-added.txt bara när användaren kryssar i: filen, raden i exclude (utan sh) och regeln i AGENTS.md."""
+    """latest-added.txt only when the user ticks it: the file, the line in exclude (without sh) and the rule in AGENTS.md."""
     p, a = _plan("Noted", notes_file=True)
     assert p.ok, p.blockers
     assert newaddon.NOTES_FILE in release.describe(p, a)
@@ -84,5 +84,5 @@ def test_notes_file_when_chosen(workspace):
     assert os.path.isfile(os.path.join(a.workdir, newaddon.NOTES_FILE))
     assert open(os.path.join(a.gitdir, "info", "exclude")).read().splitlines().count(newaddon.NOTES_FILE) == 1
     assert newaddon.NOTES_FILE in open(os.path.join(a.workdir, "AGENTS.md")).read()
-    assert git(a.workdir, "status", "--porcelain") == ""      # filen finns men syns inte för git
+    assert git(a.workdir, "status", "--porcelain") == ""      # the file exists but is invisible to git
     assert newaddon.NOTES_FILE not in git(a.workdir, "ls-files")

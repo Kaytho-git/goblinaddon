@@ -1,12 +1,12 @@
-"""Addonens egen kod för editorn (dec 2026): funktioner och tabellfält i addonens Lua-filer, med fil, rad,
-parametrar och kommentaren ovanför. Editorn visar dem i förslagen, hovringen och parameterhjälpen, och Ctrl+klick
-hoppar dit (även till en annan fil).
+"""The addon's own code for the editor (Dec 2026): functions and table fields in the addon's Lua files, with file, line,
+parameters and the comment above. The editor shows them in the suggestions, the hover and the parameter help, and Ctrl+click
+jumps there (also to another file).
 
-Läser bara. Filerna på disk läses om när de ändrats; filen i editorn tas som den står (även osparad).
-Tabellen som spelet ger varje fil (`local addonName, ns = ...`) heter olika i olika filer: den skrivs som "@ns",
-och editorn byter tillbaka till filens eget namn. Likadant lokala namn överst i filen: `local db = ns.db` (→ "@ns.db"),
-AceAddon `LibStub("AceAddon-3.0"):NewAddon/GetAddon("Namn")` (→ "@ace:Namn", addonen själv "@ace:*"; med
-NewAddon(ns, …) är det ns) och `X:NewModule/GetModule("Mod")` (→ "<X>#Mod").
+Only reads. The files on disk are reread when they have changed; the file in the editor is taken as it stands (even unsaved).
+The table the game gives each file (`local addonName, ns = ...`) is named differently in different files: it is written as "@ns",
+and the editor swaps back to the file's own name. Likewise local names at the top of the file: `local db = ns.db` (→ "@ns.db"),
+AceAddon `LibStub("AceAddon-3.0"):NewAddon/GetAddon("Name")` (→ "@ace:Name", the addon itself "@ace:*"; with
+NewAddon(ns, …) it is ns) and `X:NewModule/GetModule("Mod")` (→ "<X>#Mod").
 """
 import os
 import re
@@ -14,11 +14,11 @@ import threading
 
 from . import apicalls
 
-NOT_OWN = {"libs", "lib", "libraries", "tests", "test", "spec", "tools", "docs"}   # som tocfiles.NOT_OWN
+NOT_OWN = {"libs", "lib", "libraries", "tests", "test", "spec", "tools", "docs"}   # like tocfiles.NOT_OWN
 MAX_SYMBOLS = 6000
 
 _lock = threading.Lock()
-_files = {}   # sökväg → ((mtime, storlek, addonens namn), symboler, namnen överst, ns är AceAddon)
+_files = {}   # path → ((mtime, size, the addon's name), symbols, the names at the top, ns is AceAddon)
 
 PATH = r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*"
 LOCAL_FUNC = re.compile(r"^\s*local\s+function\s+([A-Za-z_]\w*)\s*\(([^)]*)\)")
@@ -27,7 +27,7 @@ FUNC_VALUE = re.compile(r"^\s*(local\s+)?(" + PATH + r")\s*=\s*function\s*\(([^)
 FIELD = re.compile(r"^\s*([A-Za-z_]\w*(?:\.[A-Za-z_]\w*)+)\s*=(?!=)")
 TOP_LOCAL = re.compile(r"^local\s+([A-Za-z_][\w\s,]*?)\s*(?:=(?!=)|$)")
 TOP_GLOBAL = re.compile(r"^([A-Za-z_]\w*)\s*=(?!=)")
-# överst i filen (inte indraget: en händelses `local a, b = ...` i en funktion är något annat)
+# at the top of the file (not indented: an event's `local a, b = ...` inside a function is something else)
 FIRST_VAR = re.compile(r"^local\s+([A-Za-z_]\w*)\s*,\s*[A-Za-z_]\w*\s*=\s*\.\.\.", re.M)   # addonens namn
 LOCAL_ONE = re.compile(r"^local\s+([A-Za-z_]\w*)\s*=\s*(.+?)\s*;?\s*$")
 ACE = re.compile(r"LibStub\s*\(\s*[\"']AceAddon-3\.0[\"']\s*\)\s*:\s*(?:NewAddon|GetAddon)\s*\(\s*([^,)]+)(?:\s*,\s*([^,)]+))?")
@@ -37,7 +37,7 @@ ALIAS = re.compile(r"^local\s+[A-Za-z_]\w*\s*,\s*([A-Za-z_]\w*)\s*=\s*\.\.\.\s*(
 
 
 def _doc(raw, i):
-    """Kommentarraderna direkt ovanför rad i (högst 8), utan --."""
+    """The comment lines directly above line i (at most 8), without --."""
     out = []
     j = i - 1
     while j >= 0 and len(out) < 8:
@@ -62,8 +62,8 @@ def _str(arg):
 
 
 def _names(text, raw, own):
-    """Lokala namn överst i filen som står för något i addonen: {namn: bas} ("@ns", "@ns.db", "@ace:*", …) och
-    om filen gör ns till AceAddon-objektet (NewAddon(ns, …))."""
+    """Local names at the top of the file that stand for something in the addon: {name: base} ("@ns", "@ns.db", "@ace:*", …) and
+    whether the file makes ns the AceAddon object (NewAddon(ns, …))."""
     names, ns_is_ace = {}, False
     m = ALIAS.search(text)
     alias = (m.group(1) or m.group(2)) if m else ""
@@ -85,7 +85,7 @@ def _names(text, raw, own):
         a = ACE.search(rhs)
         if a:
             arg1, arg2 = a.group(1).strip(), (a.group(2) or "").strip()
-            if arg1 in names and names[arg1] == "@ns":   # NewAddon(ns, "Namn"): ns blir addonobjektet
+            if arg1 in names and names[arg1] == "@ns":   # NewAddon(ns, "Name"): ns becomes the addon object
                 names[name] = "@ns"
                 ns_is_ace = True
                 continue
@@ -99,7 +99,7 @@ def _names(text, raw, own):
         if mo and mo.group(1) in names:
             names[name] = names[mo.group(1)] + "#" + mo.group(2)
             continue
-        # local db = ns.db / ns.db or {} / local W = WoWLootWishlist / _G.X or Y (den sista som är ett namn)
+        # local db = ns.db / ns.db or {} / local W = WoWLootWishlist / _G.X or Y (the last one that is a name)
         alts = [x.strip() for x in re.split(r"\s+or\s+", rhs)]
         paths = [re.sub(r"^_G\.", "", x) for x in alts if re.fullmatch(PATH, x)]
         if not paths or len(paths) + sum(1 for x in alts if re.fullmatch(r"\{\s*\}", x)) != len(alts):
@@ -108,7 +108,7 @@ def _names(text, raw, own):
         head, dot, rest = path.partition(".")
         if head in names:
             names[name] = names[head] + dot + rest
-        elif head[:1].isupper() and head not in LUA_GLOBALS:   # en global tabell (WoWLootWishlist, KUI.X)
+        elif head[:1].isupper() and head not in LUA_GLOBALS:   # a global table (WoWLootWishlist, KUI.X)
             names[name] = path
     return names, alias, ns_is_ace
 
@@ -119,14 +119,14 @@ def _canon(base, names):
 
 
 def parse(text, own=()):
-    """(symboler, namnen överst {namn: bas}, ns är AceAddon-objektet) för en fil. Symbol = [art, bas, skiljetecken,
-    namn, parametrar, rad, kolumn, text]: art f = funktion, v = fält/variabel, lf/lv = lokal i filen; bas "" =
-    globalt namn, "@ns" = addonens tabell, "@ace:Namn" = AceAddon. own = addonens namn (mapp, toc-titlar)."""
+    """(symbols, the names at the top {name: base}, ns is the AceAddon object) for a file. Symbol = [kind, base, separator,
+    name, parameters, line, column, text]: kind f = function, v = field/variable, lf/lv = local in the file; base "" =
+    global name, "@ns" = the addon's table, "@ace:Name" = AceAddon. own = the addon's names (folder, toc titles)."""
     raw = text.split("\n")
     names, alias, ns_is_ace = _names(text, raw, own)
     code = apicalls._blank(text).split("\n")
     out, seen = [], set()
-    owner = [""]   # X i den senaste function X:Y() – det self är där (ungefär: till nästa sådan funktion)
+    owner = [""]   # X in the latest function X:Y() – that is where self is (roughly: until the next such function)
 
     def add(kind, path, sep, name, params, ln, line):
         base = path
@@ -195,7 +195,7 @@ FLAVOR = re.compile(r"[_-](?:Mainline|Classic|Vanilla|TBC|BCC|Wrath|WOTLKC|Cata|
 
 
 def _own(addon):
-    """Addonens namn som AceAddon kan heta: mappen, posten i registret och toc-filernas namn (utan _Mainline …)."""
+    """The names the addon's AceAddon may have: the folder, the entry in the registry and the toc files' names (without _Mainline …)."""
     own = {addon.name, os.path.basename(os.path.normpath(addon.workdir))}
     for root, dirs, files in os.walk(addon.workdir):
         dirs[:] = [d for d in dirs if not d.startswith(".") and d.lower() not in NOT_OWN]
@@ -223,8 +223,8 @@ def _cached(path, own):
 
 
 def table(addon, rel, text):
-    """Det editorn behöver för filen rel (texten som den står i editorn):
-    {"names": {namn överst i filen rel: bas}, "s": [symbol + fil]} – lokala namn bara från filen rel."""
+    """What the editor needs for the file rel (the text as it stands in the editor):
+    {"names": {names at the top of the file rel: base}, "s": [symbol + file]} – local names only from the file rel."""
     rel = rel.replace("\\", "/")
     own = _own(addon)
     names, out, ace_ns = None, [], False
@@ -240,12 +240,12 @@ def table(addon, rel, text):
     if names is None:
         _, names, flag = parse(text, own) if rel.lower().endswith(".lua") else ([], {}, False)
         ace_ns = ace_ns or flag
-    if ace_ns:   # NewAddon(ns, …) i någon fil: addonens AceAddon-objekt är ns
+    if ace_ns:   # NewAddon(ns, …) in some file: the addon's AceAddon object is ns
         def fix(b):
             return "@ns" + b[6:] if b.startswith("@ace:*") else b
         for s in out:
             s[1] = fix(s[1])
         names = {k: fix(v) for k, v in names.items()}
-    # filen i editorn först (dess namn går före en annan fils vid samma namn), sedan högst MAX_SYMBOLS
+    # the file in the editor first (its names win over another file's with the same name), then at most MAX_SYMBOLS
     out.sort(key=lambda s: s[-1] != rel)
     return {"names": names, "s": out[:MAX_SYMBOLS]}

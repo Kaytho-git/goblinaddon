@@ -1,6 +1,6 @@
-// En popup i det lugna utseendet (dec 2026): fönstret bakom mörknar, rutan är tät (#0F141C), rundad, med en svag
-// kant – inget glas och ingen accentlinje. Knapparna är Btn (soft / primary).
-// Innehållet läggs direkt i Pop { … } (fyller ytan under rubriken); knapparna i `buttons`. Esc / ✕ stänger.
+// A popup in the calm look (Dec 2026): the window behind darkens, the box is dense (#0F141C), rounded, with a faint
+// border – no glass and no accent line. The buttons are Btn (soft / primary).
+// The content goes directly in Pop { … } (fills the area under the heading); the buttons in `buttons`. Esc / ✕ closes.
 import QtQuick
 import "Goblin" as G
 
@@ -10,7 +10,7 @@ FocusScope {
     property string sub
     property int boxW: 900
     property int boxH: 760
-    property bool locked: false           // medan något körs går den inte att stänga
+    property bool locked: false           // while something runs it cannot be closed
     property string statusText
     property color statusColor: "#8B98AD"
     property color solidColor: "#0F141C"
@@ -29,7 +29,7 @@ FocusScope {
     }
     Keys.onEscapePressed: close()
 
-    // fönstret bakom väntar (klick utanför stänger inte – ett ifyllt formulär ska inte försvinna av misstag)
+    // the window behind waits (a click outside does not close – a filled-in form should not disappear by mistake)
     Rectangle {
         anchors.fill: parent
         color: Qt.rgba(0.02, 0.027, 0.04, 0.6)
@@ -44,7 +44,7 @@ FocusScope {
         color: pop.solidColor
         border.width: 1
         border.color: "#1F2836"
-        MouseArea { anchors.fill: parent }   // klick i rutan når inte skiktet bakom
+        MouseArea { anchors.fill: parent }   // a click in the box does not reach the layer behind
         Column {
             id: head
             x: 26

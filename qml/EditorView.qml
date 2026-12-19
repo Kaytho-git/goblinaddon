@@ -1,13 +1,13 @@
-// Monaco (editor/index.html) i en WebEngineView. show(d) med d = editor.read ({path, text, lang, original});
-// original ≠ null → diffvy inuti filen (den nya sidan går att redigera). Sidan laddas en gång och återanvänds.
-// Tillbaka från sidan via konsolen: "GA:save" (Ctrl+S) → saveRequested, "GA:dirty:1|0" → dirty.
-// getText(cb) hämtar texten, markSaved() = det som står nu är sparat.
-// Felen på raderna: "GA:lint" → lintRequested(text, version) → FileView frågar backend.lintFile → marks(json, version);
-// "GA:marks:<fel>:<varningar>" → errors/warnings. nextProblem() = till nästa fel. lintAgain() = kontrollera igen.
-// WoW:s API: när sidan laddats ber den om backend.editorApi() → apiData → gaApi(data, texterna nedan) – förslag,
-// hovring och parameterhjälp i Lua (nytt index efter en hämtning skickas igen).
-// AI: högerklick i koden → "GA:ai:{kind, from, to, code, problems}" → aiRequested (FileView skickar till chatten).
-// Inget nät och inga andra sidor: allt utom editor/index.html stoppas.
+// Monaco (editor/index.html) in a WebEngineView. show(d) with d = editor.read ({path, text, lang, original});
+// original ≠ null → diff view inside the file (the new side can be edited). The page loads once and is reused.
+// Back from the page via the console: "GA:save" (Ctrl+S) → saveRequested, "GA:dirty:1|0" → dirty.
+// getText(cb) fetches the text, markSaved() = what stands now is saved.
+// The errors on the lines: "GA:lint" → lintRequested(text, version) → FileView asks backend.lintFile → marks(json, version);
+// "GA:marks:<errors>:<warnings>" → errors/warnings. nextProblem() = to the next error. lintAgain() = check again.
+// WoW's API: once the page has loaded it asks for backend.editorApi() → apiData → gaApi(data, the texts below) – suggestions,
+// hover and parameter help in Lua (a new index after a fetch is sent again).
+// AI: right-click in the code → "GA:ai:{kind, from, to, code, problems}" → aiRequested (FileView sends it to the chat).
+// No network and no other pages: everything except editor/index.html is blocked.
 import QtQuick
 import QtWebEngine
 
@@ -22,15 +22,15 @@ WebEngineView {
     signal lintRequested(string text, int version)
     signal aiRequested(var d)
     signal gotoRequested(string path, int line)
-    signal findAllRequested(string text)          // Ctrl+Shift+F: sök i alla filer   // Ctrl+klick på något som står i en annan fil i addonen
-    // högerklicksmenyns AI-val (AI:ns namn ur backend.aiName – inget namn hårdkodat); null = ingen AI inkopplad
+    signal findAllRequested(string text)          // Ctrl+Shift+F: search all files   // Ctrl+click on something defined in another file in the addon
+    // the right-click menu's AI options (the AI's name from backend.aiName – no name hard-coded); null = no AI connected
     readonly property var aiLabels: !backend.aiConnected ? null : ({
         "explain": qsTr("Explain this"),
         "fix": qsTr("Let %1 fix the problem on the line").arg(backend.aiName),
         "ask": qsTr("Ask %1 about this …").arg(backend.aiName)
     })
     onAiLabelsChanged: if (ready) runJavaScript("gaAiLabels(" + JSON.stringify(aiLabels) + ")")
-    // texterna i hovringen och förslagen (sidan har ingen egen översättning)
+    // the texts in the hover and the suggestions (the page has no translation of its own)
     readonly property var apiLabels: ({
         "functions": qsTr("%1 functions"),
         "methodOn": qsTr("Method on: %1"),
@@ -72,12 +72,12 @@ WebEngineView {
         pending = null;
     }
     function getText(cb) { runJavaScript("gaValue()", cb); }
-    function getSaveText(cb) { runJavaScript("gaSaveText()", cb); }   // mellanslag sist bort på ändrade rader
+    function getSaveText(cb) { runJavaScript("gaSaveText()", cb); }   // trailing spaces removed on changed lines
     function markSaved() { dirty = false; runJavaScript("gaSaved()"); }
     function marks(json, version) { runJavaScript("gaMarks(" + json + "," + version + ")"); }
     function nextProblem() { forceActiveFocus(); runJavaScript("gaNextProblem()"); }
     function lintAgain() { if (ready) runJavaScript("gaLintSoon(0)"); }
-    function symbols(json) { if (ready) runJavaScript("gaSymbols(" + json + ")"); }   // addonens egna funktioner
+    function symbols(json) { if (ready) runJavaScript("gaSymbols(" + json + ")"); }   // the addon's own functions
     function find() { forceActiveFocus(); runJavaScript("gaFind()"); }
     function reveal(line) { forceActiveFocus(); runJavaScript("gaReveal(" + (line | 0) + ")"); }
     function focusEditor() { forceActiveFocus(); runJavaScript("gaFocus()"); }
@@ -115,6 +115,6 @@ WebEngineView {
         if (req.url.toString() !== editorUrl.toString())
             req.action = WebEngineNavigationRequest.IgnoreRequest;
     }
-    onContextMenuRequested: (req) => req.accepted = true   // Monacos egen meny används
+    onContextMenuRequested: (req) => req.accepted = true   // Monaco's own menu is used
     onNewWindowRequested: (req) => {}
 }

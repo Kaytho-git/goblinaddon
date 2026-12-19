@@ -1,7 +1,7 @@
-"""Planer som först visas och sedan körs: släpp (tagg → CurseForge), push och toc-höjning.
+"""Plans that are first shown and then run: release (tag → CurseForge), push and toc bump.
 
-En plan räknas ut utan att något ändras. `describe()` ger texten som visas för
-användaren; `execute()` gör exakt det som står där.
+A plan is computed without changing anything. `describe()` gives the text shown to
+the user; `execute()` does exactly what it says.
 """
 import datetime
 import difflib
@@ -17,10 +17,10 @@ from .i18n import t as tr
 @dataclass
 class Plan:
     title: str
-    files: dict = field(default_factory=dict)    # relativ sökväg -> (gammal text, ny text)
-    commit_files: list = field(default_factory=list)  # redan ändrade filer som följer med
-    first: list = field(default_factory=list)     # (förklaring, argv) som körs innan filerna skrivs
-    commands: list = field(default_factory=list)  # (förklaring, argv) – eller en Python-funktion (step_*)
+    files: dict = field(default_factory=dict)    # relative path -> (old text, new text)
+    commit_files: list = field(default_factory=list)  # already changed files that go along
+    first: list = field(default_factory=list)     # (explanation, argv) run before the files are written
+    commands: list = field(default_factory=list)  # (explanation, argv) – or a Python function (step_*)
     blockers: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
     notes: list = field(default_factory=list)
@@ -44,7 +44,7 @@ def _git(addon, *args):
     return [*gitinfo.GIT, "-C", addon.workdir, *args]
 
 
-# ------------------------------------------------------------------ släpp
+# ------------------------------------------------------------------ release
 def release_plan(addon, part, entries, date=None):
     date = date or datetime.date.today().isoformat()
     p = Plan(tr("Release {name} to CurseForge", name=addon.name))
@@ -71,7 +71,7 @@ def release_plan(addon, part, entries, date=None):
         p.warnings.append(tr("{n} untracked files are NOT included: ", n=len(untracked)) + ", ".join(untracked[:8])
                           + (" …" if len(untracked) > 8 else ""))
 
-    # filerna som ändras
+    # the files that change
     def change(rel, fn):
         path = addon.path(rel)
         old_text = p.files[rel][1] if rel in p.files else toc.read(path)
@@ -104,7 +104,7 @@ def release_plan(addon, part, entries, date=None):
     p.commit_files = [f for f in tracked if f not in p.files]
     if p.commit_files:
         p.warnings.append(tr("Files already changed are included in the commit (see the list)."))
-    # filer som git ignorerar (t.ex. en changelog som bara ligger lokalt): skrivs, men kommer inte med i commiten
+    # files git ignores (e.g. a changelog kept only locally): written, but not included in the commit
     local = gitinfo.ignored(addon, list(p.files))
     for rel in local:
         p.notes.append(tr("{file} is ignored by git – it is updated here only, not in the commit.", file=rel))
@@ -126,13 +126,13 @@ def release_plan(addon, part, entries, date=None):
 
 # ------------------------------------------------------------------ push
 def _no_keys(p, addon, files):
-    """STOPP om en fil som skulle committas ser ut som eller innehåller en nyckel (keyguard.py)."""
+    """STOP if a file that would be committed looks like or contains a key (keyguard.py)."""
     for name, what in keyguard.scan(addon.workdir, files):
         p.blockers.append(tr("{file} looks like a key or password ({what}) – it is not committed. Keys never belong in an addon: players download its files, and on GitHub it cannot be taken back. Move it out of the addon's folder, or add it to .gitignore.", file=name, what=what))  # noqa: E501
 
 
 def save_plan(addon, commit_message):
-    """Addon utan GitHub: "Spara version" = en commit på datorn, ingen push."""
+    """Addon without GitHub: "Save version" = a commit on the computer, no push."""
     p = Plan(tr("Save a version of {name}", name=addon.name))
     tracked, untracked = gitinfo.dirty(addon)
     files = tracked + untracked
@@ -160,7 +160,7 @@ def push_plan(addon, commit_message=None):
         p.blockers.append(tr("origin/{branch} has commits that are not here – fetch them first.", branch=addon.branch))
     tracked, untracked = gitinfo.dirty(addon)
     ahead = gitinfo.unpushed(addon)
-    # Chatten committar aldrig själv: ändrade och nya filer (utom .gitignore) följer med här, listade i planen.
+    # The chat never commits by itself: changed and new files (except .gitignore) go along here, listed in the plan.
     files = tracked + untracked
     if files and commit_message:
         _no_keys(p, addon, files)
@@ -179,7 +179,7 @@ def push_plan(addon, commit_message=None):
 
 # ------------------------------------------------------------------ toc
 def toc_plan(addons, interface):
-    """En plan per addon (bara de som behöver höjas)."""
+    """One plan per addon (only those that need a bump)."""
     plans = []
     for a in addons:
         p = Plan(tr("toc {interface} in {name}", interface=interface, name=a.name))
@@ -197,7 +197,7 @@ def toc_plan(addons, interface):
     return plans
 
 
-# ------------------------------------------------------------------ visa/köra
+# ------------------------------------------------------------------ show/run
 def describe(p, addon=None):
     out = [p.title, "=" * len(p.title)]
     for n in p.notes:
@@ -220,7 +220,7 @@ def describe(p, addon=None):
         steps += p.commands
         for i, (d, argv) in enumerate(steps, 1 if p.first else (0 if p.files else 1)):
             out.append(f"  {i}. {d}")
-            if argv is None or callable(argv):   # Python-steg: förklaringen räcker
+            if argv is None or callable(argv):   # Python step: the explanation is enough
                 continue
             n = len(gitinfo.GIT) + 2
             shown = ["git", *argv[n:]] if argv[:n - 2] == gitinfo.GIT else argv
@@ -237,7 +237,7 @@ def _q(s):
 
 
 def execute(p, addon):
-    """Skriver filerna och kör stegen; stannar vid första fel. Ger loggtext."""
+    """Writes the files and runs the steps; stops at the first error. Returns log text."""
     if not p.ok:
         raise RuntimeError(tr("The plan has stops: ") + "; ".join(p.blockers))
     log = []
@@ -274,8 +274,8 @@ def execute(p, addon):
 
 
 def step_append_line(path, line):
-    """Ett Python-steg för en plan: lägger till raden sist i filen (om den inte redan finns där). Fungerar på
-    alla system, till skillnad från `sh -c 'printf … >> fil'`."""
+    """A Python step for a plan: appends the line at the end of the file (unless it is already there). Works on
+    every system, unlike `sh -c 'printf … >> file'`."""
     def run():
         try:
             text = toc.read(path)
@@ -289,7 +289,7 @@ def step_append_line(path, line):
 
 
 def _current(path):
-    """Filens text, eller "" om den inte finns (en ny fil i planen har gammal text "")."""
+    """The file's text, or "" if it does not exist (a new file in the plan has old text "")."""
     try:
         return toc.read(path)
     except FileNotFoundError:

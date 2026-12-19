@@ -1,4 +1,4 @@
-"""release.py: versionen och Släpp-planen (torrkörd, inget körs)."""
+"""release.py: the version and the Release plan (dry run, nothing runs)."""
 import os
 import subprocess
 
@@ -17,7 +17,7 @@ def test_bump(old, part, new):
 
 @pytest.fixture
 def released_addon(tmp_path):
-    """Addon med release-workflow, taggen v1.0.0 och en bar 'origin' (ingen GitHub)."""
+    """Addon with release workflow, the tag v1.0.0 and a bare 'origin' (no GitHub)."""
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "--bare", "-q", str(origin)], check=True)
     work = str(tmp_path / "Rel")
@@ -48,7 +48,7 @@ def test_release_plan(released_addon):
     argvs = [argv for _, argv in p.commands]
     assert argvs[-1][-3:] == ["push", "origin", "v1.1.0"]
     assert any(argv[-2:] == ["tag", "v1.1.0"] for argv in argvs)
-    # torrkörning: inget har ändrats
+    # dry run: nothing has changed
     assert git(a.workdir, "rev-parse", "HEAD") == head
     assert git(a.workdir, "tag") == "v1.0.0"
     assert "## Version: 1.0.0" in open(a.path("Rel.toc")).read()
@@ -72,15 +72,15 @@ def test_push_plan(released_addon):
     assert p.ok
     assert any("Second" in n for n in p.notes)
     release.execute(p, released_addon)
-    assert not release.push_plan(released_addon).ok   # inget kvar att pusha
+    assert not release.push_plan(released_addon).ok   # nothing left to push
 
 
-# ── Python-steg i en plan ──
+# ── Python step in a plan ──
 def test_step_append_line(tmp_path):
     f = str(tmp_path / "info" / "exclude")
-    release.step_append_line(f, "a.txt")()                # filen och mappen finns inte än
+    release.step_append_line(f, "a.txt")()                # the file and the folder do not exist yet
     assert open(f).read() == "a.txt\n"
-    release.step_append_line(f, "a.txt")()                # redan där: ingen dubblett
+    release.step_append_line(f, "a.txt")()                # already there: no duplicate
     assert open(f).read() == "a.txt\n"
     with open(f, "a") as fh:
         fh.write("# utan radslut")

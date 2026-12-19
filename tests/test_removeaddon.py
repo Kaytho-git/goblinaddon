@@ -1,4 +1,4 @@
-"""Ta bort addon: planen ändrar inget, utan kryss bara listan, med kryss även mapparna – aldrig något utanför."""
+"""Remove addon: the plan changes nothing, without the tick only the list, with the tick the folders too – never anything outside."""
 import json
 import os
 
@@ -25,10 +25,10 @@ def test_only_the_list(workspace):
     a = _new("KeepFiles")
     before = open(registry.REGISTRY).read()
     p, t = removeaddon.plan(registry.load(), a, delete_files=False)
-    assert p.ok and open(registry.REGISTRY).read() == before          # planen ändrar inget
+    assert p.ok and open(registry.REGISTRY).read() == before          # the plan changes nothing
     release.execute(p, t)
     assert registry.load().get("KeepFiles") is None
-    assert os.path.isdir(a.workdir) and os.path.isdir(a.gitdir)       # filerna ligger kvar
+    assert os.path.isdir(a.workdir) and os.path.isdir(a.gitdir)       # the files remain
 
 
 def test_delete_files(workspace):
@@ -39,7 +39,7 @@ def test_delete_files(workspace):
         f.write("-- not saved\n")
     p, t = removeaddon.plan(registry.load(), a, delete_files=True)
     assert p.ok, p.blockers
-    assert any("lost" in w for w in p.warnings)                       # osparad fil + bara lokala versioner
+    assert any("lost" in w for w in p.warnings)                       # unsaved file + only local versions
     text = release.describe(p, t)
     assert a.workdir in text and a.gitdir in text
     release.execute(p, t)

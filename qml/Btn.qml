@@ -1,6 +1,6 @@
-// En platt knapp i det lugna utseendet (dec 2026, ersätter G.V2Button): ghost = bara text, ljus under musen;
-// soft = svag platta (popupernas vanliga knappar); selected = vald i en grupp (t.ex. patch/minor/major);
-// primary = accentfylld – bara den knapp som gör något.
+// A flat button in the calm look (Dec 2026, replaces G.V2Button): ghost = only text, light under the mouse;
+// soft = faint plate (the popups' usual buttons); selected = chosen in a group (e.g. patch/minor/major);
+// primary = accent-filled – only the button that does something.
 import QtQuick
 import "Goblin" as G
 

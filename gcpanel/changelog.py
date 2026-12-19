@@ -1,7 +1,7 @@
-"""Changelog-stilarna i registret: läsa "Unreleased", skriva en ny versionspost.
+"""The changelog styles in the registry: read "Unreleased", write a new version entry.
 
-Utkastet skrivs som en rad per post: "changed: text" (kind = added/changed/fixed).
-Stilar utan kinds ignorerar ordet före kolon.
+The draft is written as one line per entry: "changed: text" (kind = added/changed/fixed).
+Styles without kinds ignore the word before the colon.
 """
 import re
 import textwrap
@@ -53,7 +53,7 @@ def _unreleased_span(text):
 
 
 def unreleased(text):
-    """Posterna under "Unreleased" som (kind, text)."""
+    """The entries under "Unreleased" as (kind, text)."""
     span = _unreleased_span(text)
     if not span:
         return []
@@ -71,7 +71,7 @@ def unreleased(text):
 
 
 def _gap_between_versions(text, start):
-    """Tomraderna före andra versionsrubriken (för att skriva likadant)."""
+    """The blank lines before the second version heading (to write the same way)."""
     heads = list(TXT_VER_RE.finditer(text, start))
     if len(heads) >= 2:
         before = text[:heads[1].start()]
@@ -86,7 +86,7 @@ def _apply_txt_unreleased(text, version, date, entries):
     start, end = span
     body = text[start:end]
     gap = _gap_between_versions(text, start)
-    # Unreleased blir tom igen: lika många tomrader som förut, eller som mellan versionerna.
+    # Unreleased becomes empty again: as many blank lines as before, or as between the versions.
     lead = body if not body.strip() else gap[1:]
     block = f"{version}\n{'-' * len(version)}\n\n{_bullets(entries, width=76)}{gap}"
     return text[:start] + lead + block + text[end:]
@@ -127,7 +127,7 @@ def _apply_md_plain(text, version, date, entries):
     return text[:m.start()] + block + text[m.start():]
 
 
-# --- lua-table (Changelog.lua i SSS och gear-planner) -----------------------
+# --- lua-table (Changelog.lua in SSS and gear-planner) -----------------------
 LUA_ENTRY_RE = re.compile(r'^([ \t]*)\{[ \t]*\r?\n[ \t]*version = "', re.M)
 
 
@@ -160,7 +160,7 @@ def apply(style, text, version, date, entries):
 
 
 def latest_entry_example(style, text, limit=900):
-    """Den senaste versionsposten som stilprov till Claude."""
+    """The latest version entry as a style sample for Claude."""
     rx = {"txt-underline-unreleased": TXT_VER_RE, "txt-dated-underline": TXT_DATED_RE,
           "md-dated-kinds": MD_VER_RE, "md-plain": MD_VER_RE, "lua-table": LUA_ENTRY_RE}[style]
     heads = list(rx.finditer(text))

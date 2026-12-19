@@ -1,9 +1,9 @@
-"""Accentfärgen, inbyggt i GoblinAddon (stilen är alltid platt – Levande och glaset togs bort dec 2026).
+"""The accent colour, built into GoblinAddon (the style is always flat – Levande and the glass were removed Dec 2026).
 
-Valet sparas i state/settings.json: en av klassfärgerna i accents.json, Shaman som standard (dec 2026: "Följ
-GOBLINCAKES" och GOBLINCAKES blå borttagna – programmet ska inte bero på GOBLINCAKES). Ett okänt eller gammalt
-sparat värde ("goblincakes", "standard") ger standarden. QML får två egenskaper: `accent` (färgerna) och `look`
-(alltid platt; formen som delarna i qml/Goblin väntar sig).
+The choice is saved in state/settings.json: one of the class colours in accents.json, Shaman by default (Dec 2026: "Follow
+GOBLINCAKES" and GOBLINCAKES blue removed – the program should not depend on GOBLINCAKES). An unknown or old
+saved value ("goblincakes", "standard") gives the default. QML gets two properties: `accent` (the colours) and `look`
+(always flat; the shape the pieces in qml/Goblin expect).
 """
 import json
 from pathlib import Path
@@ -16,7 +16,7 @@ ACCENTS = HERE / "accents.json"
 
 VOID, BACKGROUND, PANEL, FROST = "#07090D", "#0E1420", "#0B1018", "#E6ECF5"
 DEFAULT_ID = "shaman"
-SHAMAN = {"id": DEFAULT_ID, "name": "Shaman", "color": "#0070DD"}   # om accents.json inte går att läsa
+SHAMAN = {"id": DEFAULT_ID, "name": "Shaman", "color": "#0070DD"}   # if accents.json cannot be read
 ERROR, ERROR_BRIGHT = "#A4262C", "#E5484D"
 ERROR_OVERRIDE = {"deathknight": ("#C2570F", "#F0883E")}
 
@@ -40,13 +40,13 @@ def save_settings(**changes):
 
 
 def choice():
-    """Valet och det som visas i Inställningar (accenten och listan med färger)."""
+    """The choice and what is shown in Settings (the accent and the list of colours)."""
     return {"accent": settings()["accent"],
             "accents": [{k: palette(a["id"])[k] for k in ("id", "name", "color", "on")} for a in accents()]}
 
 
 def set_choice(key, value):
-    """Ändrar ett val om värdet är giltigt; False annars."""
+    """Changes a choice if the value is valid; False otherwise."""
     ok = key == "accent" and any(a["id"] == value for a in accents())
     if ok:
         save_settings(**{key: value})
@@ -60,7 +60,7 @@ def accents():
         return [dict(SHAMAN)]
 
 
-# ── färgräkning ──
+# ── colour maths ──
 def _rgb(c):
     h = c.lstrip("#")
     return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
@@ -109,13 +109,13 @@ def current_accent():
 
 
 def current_look():
-    """Fönstret har bara en stil: platt och stilla (dec 2026 – Levande och glaset är borttagna; fönstret är framme
-    hela tiden). Formen är den som delarna i qml/Goblin väntar sig."""
+    """The window has only one style: flat and still (Dec 2026 – Levande and the glass are removed; the window is up
+    all the time). The shape is the one the pieces in qml/Goblin expect."""
     return {"id": "platt", "living": False, "gaming": False, "motion": False, "glass": 0}
 
 
 def install(engine):
-    """Sätter `accent` och `look` i QML. Ger funktionen som läser om dem (backend anropar den efter ett val)."""
+    """Sets `accent` and `look` in QML. Returns the function that rereads them (backend calls it after a choice)."""
     ctx = engine.rootContext()
     shown = {"accent": current_accent(), "look": current_look()}
     ctx.setContextProperty("accent", shown["accent"])

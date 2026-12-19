@@ -1,5 +1,5 @@
-"""Lägg till en addon du redan har (adopt.py): mappen i AddOns blir en post i registret, med git i
-arbetsmappen om den saknas. Filerna i addonen ändras aldrig. Utan GitHub (testläget)."""
+"""Add an addon you already have (adopt.py): the folder in AddOns becomes an entry in the registry, with git in
+the work folder if it is missing. The files in the addon are never changed. Without GitHub (test mode)."""
 import json
 import os
 import shutil
@@ -30,9 +30,9 @@ def test_adopt_without_git(workspace):
     before = {r: open(os.path.join(path, r)).read() for r in files}
     p, a = adopt.plan(reg, "Mine")
     assert p.ok, p.blockers
-    assert not os.path.exists(os.path.join(path, ".git"))                   # planen ändrar inget
+    assert not os.path.exists(os.path.join(path, ".git"))                   # the plan changes nothing
     release.execute(p, a)
-    assert {r: open(os.path.join(path, r)).read() for r in files} == before   # filerna orörda
+    assert {r: open(os.path.join(path, r)).read() for r in files} == before   # the files untouched
     assert git(path, "log", "-1", "--format=%s") == "Initial commit"
     assert git(path, "status", "--porcelain") == ""
     entry = next(x for x in json.load(open(registry.REGISTRY))["addons"] if x["name"] == "Mine")
@@ -42,7 +42,7 @@ def test_adopt_without_git(workspace):
     assert entry["changelogs"] == [{"file": "CHANGELOG.md", "style": "md-plain"}]
     reg = registry.load()
     assert reg.get("Mine") and not any(c["folder"] == "Mine" for c in adopt.candidates(reg))
-    assert not adopt.plan(reg, "Mine")[0].ok                                # redan med
+    assert not adopt.plan(reg, "Mine")[0].ok                                # already included
 
 
 def test_adopt_keeps_existing_git(workspace):
@@ -54,7 +54,7 @@ def test_adopt_keeps_existing_git(workspace):
     p, a = adopt.plan(reg, "HasGit")
     assert p.ok, p.blockers
     release.execute(p, a)
-    assert git(path, "log", "--format=%s") == "mine"                         # inget committat
+    assert git(path, "log", "--format=%s") == "mine"                         # nothing committed
     assert git(path, "status", "--porcelain") == "M HasGit.lua"
     entry = next(x for x in json.load(open(registry.REGISTRY))["addons"] if x["name"] == "HasGit")
     assert entry["gitdir"] is None and entry["branch"] == "dev"
@@ -62,12 +62,12 @@ def test_adopt_keeps_existing_git(workspace):
 
 def test_stops(workspace):
     reg, path = _folder("NoToc", {"Other.toc": "## Version: 1\n"})
-    assert not adopt.plan(reg, "NoToc")[0].ok                               # toc:n heter inte som mappen
+    assert not adopt.plan(reg, "NoToc")[0].ok                               # the toc is not named like the folder
     assert not adopt.plan(reg, "../etc")[0].ok and not adopt.plan(reg, "Missing")[0].ok
     reg, path = _folder("Leaky", {"Leaky.toc": "## Version: 1.0.0\n",
                                   "Leaky.lua": 'local api_key = "abcdefghijklmnopqrstuvwxyz123456"\n'})
     p, _ = adopt.plan(reg, "Leaky")
-    assert not p.ok and any("key" in b for b in p.blockers)                  # nyckelkollen före första commiten
+    assert not p.ok and any("key" in b for b in p.blockers)                  # the key check before the first commit
     for n in ("NoToc", "Leaky"):
         _cleanup(n)
 
@@ -75,7 +75,7 @@ def test_stops(workspace):
 def test_modules_are_not_rows(workspace):
     reg, _ = _folder("Big", {"Big.toc": "## Author: Someone\n"})
     _folder("Big_Core", {"Big_Core.toc": "## Dependencies: Big\n"})
-    _folder("Big_Mine", {"Big_Mine.toc": "## Dependencies: Big\n## Author: Me\n"})   # eget tillägg: syns
+    _folder("Big_Mine", {"Big_Mine.toc": "## Dependencies: Big\n## Author: Me\n"})   # own add-on: shows
     names = [c["folder"] for c in adopt.candidates(registry.load())]
     assert "Big" in names and "Big_Core" not in names and "Big_Mine" in names
     for n in ("Big", "Big_Core", "Big_Mine"):

@@ -1,6 +1,6 @@
-// Felkollen (luacheck) för en addon: varningarna i en lista, klick öppnar filen på raden i editorn,
-// "Be AI:n titta på dem" skickar dem till chatten (backend.lintAsk). Utan egen .luacheckrc gäller GoblinAddons
-// inbyggda (gcpanel/wowcheck.py: syntaxfel och globaler).
+// The lint (luacheck) for an addon: the warnings in a list, a click opens the file at the line in the editor,
+// "Ask the AI to look at them" sends them to the chat (backend.lintAsk). Without its own .luacheckrc GoblinAddon's
+// built-in one applies (gcpanel/wowcheck.py: syntax errors and globals).
 import QtQuick
 import "Goblin" as G
 

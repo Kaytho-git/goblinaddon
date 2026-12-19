@@ -1,4 +1,4 @@
-// Färgad text (planer, diffar) från backend som RichText: rullbar, markerbar, i en svag ram (som chatten).
+// Coloured text (plans, diffs) from backend as RichText: scrollable, selectable, in a faint frame (like the chat).
 import QtQuick
 import "Goblin" as G
 

@@ -1,5 +1,5 @@
-"""Tillägg till någon annans addon (basedon.py): kopian AI:n läser, bevakningen av originalet, Ny addon →
-Bygger på … och Lägg till befintlig som känner igen tillägget. Originalet ändras aldrig."""
+"""Add-on to someone else's addon (basedon.py): the copy the AI reads, the watch on the original, New addon →
+Builds on … and Add existing that recognises the add-on. The original is never changed."""
 import json
 import os
 import shutil
@@ -51,7 +51,7 @@ def test_newaddon_builds_on(workspace):
     assert not newaddon.plan(reg, "X2", "", "", "x2", "110207", builds_on="NotInstalled")[0].ok
     release.execute(p, a)
     assert registry.load().get("BaseExtra").builds_on == "Base"
-    assert open(os.path.join(path, "Base.toc")).read().startswith("## Author: Someone")   # originalet orört
+    assert open(os.path.join(path, "Base.toc")).read().startswith("## Author: Someone")   # the original untouched
 
 
 def test_adopt_recognises_addon(workspace):

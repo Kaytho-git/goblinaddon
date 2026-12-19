@@ -1,4 +1,4 @@
-"""Tillbaka till en version: filerna blir som då, inget committas, historiken finns kvar, osparat stoppar."""
+"""Back to a version: the files become as then, nothing is committed, the history remains, unsaved stops it."""
 import os
 
 from conftest import git
@@ -26,12 +26,12 @@ def test_back_to_version(workspace):
     assert p.ok, p.blockers
     text = release.describe(p, a)
     assert "Later.lua" in text and "Rolly.lua" in text
-    assert os.path.isfile(os.path.join(a.workdir, "Later.lua"))      # planen ändrar inget
+    assert os.path.isfile(os.path.join(a.workdir, "Later.lua"))      # the plan changes nothing
     release.execute(p, a)
     assert not os.path.exists(os.path.join(a.workdir, "Later.lua"))
     assert "-- second" not in open(os.path.join(a.workdir, "Rolly.lua")).read()
-    assert git(a.workdir, "rev-parse", "HEAD") == head                # inget committat, historiken kvar
-    assert git(a.workdir, "diff", "--cached", "--name-only") == ""     # bara i arbetskatalogen
+    assert git(a.workdir, "rev-parse", "HEAD") == head                # nothing committed, the history remains
+    assert git(a.workdir, "diff", "--cached", "--name-only") == ""     # only in the work directory
     assert set(git(a.workdir, "status", "--porcelain").split()) >= {"M", "D", "Rolly.lua", "Later.lua"}
 
 
@@ -39,8 +39,8 @@ def test_stops(workspace):
     a = registry.load().get("Rolly")
     assert not rollback.plan(a, "nope!").ok
     assert not rollback.plan(a, "deadbeef").ok
-    assert not rollback.plan(a, git(a.workdir, "rev-parse", "--short", "HEAD")).ok   # redan den senaste
-    # osparade ändringar (från förra testet) → stopp, så att inget skrivs över
+    assert not rollback.plan(a, git(a.workdir, "rev-parse", "--short", "HEAD")).ok   # already the latest
+    # unsaved changes (from the previous test) → stop, so that nothing is overwritten
     first = git(a.workdir, "rev-list", "--max-parents=0", "HEAD")
     p = rollback.plan(a, first)
     assert not p.ok and any("not saved" in b for b in p.blockers)

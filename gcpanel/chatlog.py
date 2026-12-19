@@ -1,6 +1,6 @@
-"""Chattloggen per addon (utan GUI): state/chats/<addon>.jsonl, en [sort, text]-rad per meddelande.
-Varje session börjar med en ["session", "YYYY-mm-dd HH:MM"]-rad. Fönstret visar bara pågående session;
-resten är Historik."""
+"""The chat log per addon (without GUI): state/chats/<addon>.jsonl, one [kind, text] line per message.
+Each session starts with a ["session", "YYYY-mm-dd HH:MM"] line. The window shows only the current session;
+the rest is History."""
 import datetime
 import json
 import os
@@ -24,8 +24,8 @@ def session_header(name):
 
 
 def history(name):
-    """Alla sessioner: [{"when": str, "lines": [[sort, text], …]}, …], äldst först. Gamla
-    "— ny chatt/ny session —"-inforader (från före sessionsrubrikerna) blir också rubriker."""
+    """All sessions: [{"when": str, "lines": [[kind, text], …]}, …], oldest first. Old
+    "— ny chatt/ny session —" info lines (from before the session headings) also become headings."""
     try:
         with open(path(name), encoding="utf-8") as f:
             rows = [json.loads(l) for l in f if l.strip()]

@@ -1,9 +1,9 @@
 #!/bin/sh
-# Startar GoblinAddon som en ren installation (som en ny användare) i ~/GoblinAddon-test (eller $1):
-# egen state, egen arbetsmapp och tomma inloggningar för gh/claude/codex/gemini där. Dina vanliga inloggningar,
-# arbetsmappen och spelets AddOns rörs inte (gcpanel/setup.py TEST_DIR).
-#   tools/ren-installation.sh            – fortsätt där du var
-#   tools/ren-installation.sh --rensa    – börja om från början (tar bort testmappen)
+# Starts GoblinAddon as a clean installation (like a new user) in ~/GoblinAddon-test (or $1):
+# own state, own work folder and empty logins for gh/claude/codex/gemini there. Your usual logins,
+# the work folder and the game's AddOns are not touched (gcpanel/setup.py TEST_DIR).
+#   tools/ren-installation.sh            – continue where you were
+#   tools/ren-installation.sh --rensa    – start over from scratch (removes the test folder)
 cd "$(dirname "$0")/.." || exit 1
 DIR="$HOME/GoblinAddon-test"
 for a in "$@"; do

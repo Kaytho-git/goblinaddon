@@ -1,12 +1,12 @@
-"""detect.py: var versionen står i koden, .pkgmeta och hela sammanfattningen (läser bara)."""
+"""detect.py: where the version is in the code, .pkgmeta and the whole summary (only reads)."""
 from gcpanel import detect
 
 
 def test_version_files():
     texts = {
         "Core.lua": 'local ADDON_VERSION_FALLBACK = "1.2.3"\nprint("1.2.3")\n',
-        "Other.lua": 'local x = "1.2.3"\n',                                   # inget versionsnamn
-        "Two.lua": 'VERSION = "1.2.3"\nOLD_VERSION = "1.2.3"\n',             # två: osäkert, tas inte med
+        "Other.lua": 'local x = "1.2.3"\n',                                   # no version name
+        "Two.lua": 'VERSION = "1.2.3"\nOLD_VERSION = "1.2.3"\n',             # two: uncertain, not included
         "Table.lua": 'ns.version = \'1.2.3\'\n',
     }
     found = detect.version_files(texts, "1.2.3")
@@ -48,7 +48,7 @@ def test_summary():
     }
     s = detect.summary(list(files), files.get, ["v1.0.0", "v2.0.1"], ["My.toc"])
     assert s["version"] == "2.0.1" and s["version_in_toc"]
-    assert [v["file"] for v in s["version_files"]] == ["My.lua"]          # inte i Libs/
+    assert [v["file"] for v in s["version_files"]] == ["My.lua"]          # not in Libs/
     assert s["changelogs"] == [{"file": "CHANGELOG.md", "style": "md-plain"}]
     assert s["release"] and s["tag_prefix"] == "v" and s["pkgmeta"]["package_as"] == "My"
     files["My.toc"] = "## Version: @project-version@\n"

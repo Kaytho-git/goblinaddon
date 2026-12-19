@@ -1,5 +1,5 @@
-"""Uppdatering av GoblinAddon själv (gcpanel/update.py). Källkoden: en riktig git-klon mot ett eget "GitHub"
-(ett bart repo i tmp). Färdigbyggt: GitHub-releaserna låtsade."""
+"""Update of GoblinAddon itself (gcpanel/update.py). Source: a real git clone against its own "GitHub"
+(a bare repo in tmp). Prebuilt: the GitHub releases faked."""
 import io
 import json
 import os
@@ -14,7 +14,7 @@ from gcpanel import release, update
 
 @pytest.fixture
 def repos(tmp_path, monkeypatch):
-    """(origin, here, other): here = programmets klon (update.HERE), other = där "jag" pushar nytt."""
+    """(origin, here, other): here = the program's clone (update.HERE), other = where "I" push new things."""
     origin = tmp_path / "origin.git"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     here = tmp_path / "here"
@@ -52,8 +52,8 @@ def test_new_commits_are_what_is_new(repos):
     info = update.check()
     assert info["available"] and info["upstream"] == "origin/main" and info["blockers"] == []
     assert [c["title"] for c in info["changes"]] == ["Uppdateringsrutan", "Menyposten skapas av programmet"]
-    assert info["changes"][1]["body"] == "Linux får en .desktop-fil."   # utan Co-Authored-By/Claude-Session
-    assert not os.path.exists(here / "a.txt")                           # kollen ändrar inga filer
+    assert info["changes"][1]["body"] == "Linux får en .desktop-fil."   # without Co-Authored-By/Claude-Session
+    assert not os.path.exists(here / "a.txt")                           # the check changes no files
 
 
 def test_update_plan_shown_then_pulls(repos):
@@ -84,10 +84,10 @@ def test_requirements_changed_means_pip(repos):
 def test_stops_for_local_changes_and_commits(repos):
     _, here, other = repos
     _push_new(other, "a.txt", "Ny sak")
-    write(here / "goblinaddon.py", "print('mitt eget')\n")       # ändrat men inte committat
+    write(here / "goblinaddon.py", "print('mitt eget')\n")       # changed but not committed
     p = update.plan(update.check())
     assert not p.ok and any("not committed" in b for b in p.blockers)
-    git(here, "commit", "-qam", "egen")                           # committat men inte pushat
+    git(here, "commit", "-qam", "egen")                           # committed but not pushed
     p = update.plan(update.check())
     assert not p.ok and any("not on GitHub" in b for b in p.blockers)
     with pytest.raises(RuntimeError):
@@ -110,7 +110,7 @@ def test_not_a_checkout(monkeypatch, tmp_path):
     assert update.check()["kind"] == "none"
 
 
-# ── färdigbyggt: releaserna ──
+# ── prebuilt: the releases ──
 RELEASES = [
     {"tag_name": "app-v1.2.0", "name": "GoblinAddon app-v1.2.0", "body": "- Uppdateringsrutan\n- Menyposten",
      "published_at": "2026-12-20T10:00:00Z", "html_url": "https://github.com/r/releases/tag/app-v1.2.0",
@@ -148,7 +148,7 @@ def test_release_asset_for_this_system(frozen, monkeypatch):
     frozen.write_text("app-v1.2.0")
     monkeypatch.setattr(update, "_api", lambda path: RELEASES[:1] + RELEASES[2:])
     monkeypatch.setattr(update.sys, "platform", "darwin")
-    assert update.check()["available"] is False      # samma version
+    assert update.check()["available"] is False      # the same version
     frozen.write_text("app-v1.1.0")
     assert update.check()["url"] == "https://dl/mac"
     monkeypatch.setattr(update.sys, "platform", "linux")
@@ -179,7 +179,7 @@ def test_api_private_repo_uses_gh(monkeypatch):
 
 
 def test_release_text_without_install_part(frozen, monkeypatch):
-    """Releasetexten = Nytt + installationen (build.yml); rutan visar bara det nya."""
+    """The release text = What's new + the installation (build.yml); the box shows only what is new."""
     install = open(os.path.join(os.path.dirname(__file__), "..", ".github", "release-install.md")).read()
     body = "## Nytt\n- Uppdateringsrutan\n- Menyposten\n\n" + install
     monkeypatch.setattr(update, "_api", lambda path: [dict(RELEASES[0], body=body)])
@@ -188,7 +188,7 @@ def test_release_text_without_install_part(frozen, monkeypatch):
 
 
 def test_report_url():
-    """Rapportera ett problem: mallen med version, sätt att köra och system – inget annat i länken."""
+    """Report a problem: the template with version, way of running and system – nothing else in the link."""
     import urllib.parse
     url = update.report_url("1.2.3")
     base, query = url.split("?", 1)
@@ -197,4 +197,4 @@ def test_report_url():
     assert set(q) == {"template", "version", "os"}
     assert q["template"] == "bug_report.yml" and q["version"] == "1.2.3 (source code)" and q["os"]
     tpl = open(os.path.join(os.path.dirname(__file__), "..", ".github", "ISSUE_TEMPLATE", "bug_report.yml")).read()
-    assert "id: version" in tpl and "id: os" in tpl                         # fälten som länken fyller i
+    assert "id: version" in tpl and "id: os" in tpl                         # the fields the link fills in

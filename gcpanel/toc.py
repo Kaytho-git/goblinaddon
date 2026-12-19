@@ -1,14 +1,14 @@
-"""Spelets build (.build.info) och toc-filernas Interface/Version."""
+"""The game's build (.build.info) and the toc files' Interface/Version."""
 import os
 import re
 
 INTERFACE_RE = re.compile(r"^(## Interface:[ \t]*)([^\r\n]*)", re.M)
 VERSION_RE = re.compile(r"^(## Version:[ \t]*)([^\r\n]*)", re.M)
-MAX_RETAIL = 3  # så många retail-nummer får stå kvar i Interface-raden
+MAX_RETAIL = 3  # this many retail numbers may remain in the Interface line
 
 
 def read_build(wow_root, product="wow"):
-    """('12.1.7.71423', 120107) ur .build.info, eller (None, None)."""
+    """('12.1.7.71423', 120107) from .build.info, or (None, None)."""
     path = os.path.join(wow_root, ".build.info")
     try:
         with open(path, encoding="utf-8") as f:
@@ -56,8 +56,8 @@ def write(path, text):
 
 
 def bump_interface(text, new):
-    """Ny text med `new` sist i Interface-raden (äldsta retail bort om fler än
-    MAX_RETAIL), eller None om numret redan finns. Andra spel (Forever) rörs inte."""
+    """New text with `new` last in the Interface line (oldest retail removed if more than
+    MAX_RETAIL), or None if the number is already there. Other games (Forever) are not touched."""
     m = INTERFACE_RE.search(text)
     if not m:
         return None

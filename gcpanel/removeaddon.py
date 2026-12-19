@@ -1,8 +1,8 @@
-"""Ta bort en addon ur programmet, som en release.Plan (visas före OK, gör sedan exakt det).
+"""Remove an addon from the program, as a release.Plan (shown before OK, then does exactly that).
 
-Alltid: posten ur addons.json (i filens egen stil). Valfritt (delete_files): mappen i AddOns (en länk tas bort som
-länk, och klonen den pekar på i arbetsmappen tas också bort), git-mappen i arbetsmappen och chattloggen.
-Bara sökvägar inne i AddOns eller arbetsmappen tas bort. Repot på GitHub rörs aldrig – det står i planen.
+Always: the entry out of addons.json (in the file's own style). Optional (delete_files): the folder in AddOns (a link is removed as
+a link, and the clone it points to in the work folder is removed too), the git folder in the work folder and the chat log.
+Only paths inside AddOns or the work folder are removed. The repo on GitHub is never touched – the plan says so.
 """
 import json
 import os
@@ -15,13 +15,13 @@ from .i18n import t as tr
 
 
 def entry_spans(text):
-    """[(start, slut)] för varje post i "addons" i registrets text (strängar hoppas över)."""
+    """[(start, end)] for each entry in "addons" in the registry's text (strings are skipped)."""
     start = text.index('"addons"')
     j = text.index("[", start) + 1
     spans, depth, obj = [], 0, None
     while j < len(text):
         c = text[j]
-        if c == '"':  # hoppa över strängar
+        if c == '"':  # skip strings
             j += 1
             while text[j] != '"':
                 j += 2 if text[j] == "\\" else 1
@@ -40,17 +40,17 @@ def entry_spans(text):
 
 
 def remove_entry(text, name):
-    """addons.json utan posten `name`, i övrigt orörd (handskriven stil, kommentarer i _om/_about)."""
+    """addons.json without the entry `name`, otherwise untouched (hand-written style, comments in _om/_about)."""
     spans = entry_spans(text)
     for i, (a, b) in enumerate(spans):
         if json.loads(text[a:b]).get("name") != name:
             continue
-        if i > 0:                  # ",\n    {posten}" efter föregående post
+        if i > 0:                  # ",\n    {entry}" after the previous entry
             a = spans[i - 1][1]
-        elif len(spans) > 1:       # första posten: "{posten},\n    " fram till nästa
+        elif len(spans) > 1:       # first entry: "{entry},\n    " up to the next
             b = spans[1][0]
         new = text[:a] + text[b:]
-        json.loads(new)  # måste fortfarande vara giltig JSON
+        json.loads(new)  # must still be valid JSON
         return new
     raise ValueError(name)
 
@@ -61,7 +61,7 @@ def _inside(path, bases):
 
 
 def _rmtree(path):
-    """Som shutil.rmtree, men git:s skrivskyddade filer (Windows) tas också bort."""
+    """Like shutil.rmtree, but git's read-only files (Windows) are removed too."""
     def again(func, p, _):
         os.chmod(p, stat.S_IWRITE)
         func(p)
@@ -69,12 +69,12 @@ def _rmtree(path):
 
 
 def step_remove(path):
-    """Python-steg: tar bort en länk (bara länken) eller en mapp med allt i."""
+    """Python step: removes a link (only the link) or a folder with everything in it."""
     def run():
         if os.path.islink(path) or (os.path.isfile(path)):
             os.unlink(path)
         elif os.path.isdir(path):
-            # Windows: en länk från mklink /J är ingen symlink för islink – rmdir tar bara länken
+            # Windows: a link from mklink /J is no symlink for islink – rmdir takes only the link
             if hasattr(os.path, "isjunction") and os.path.isjunction(path):
                 os.rmdir(path)
             else:
@@ -92,7 +92,7 @@ def _git_out(addon, *args):
 
 
 def plan(reg, addon, delete_files=False):
-    """(Plan, Target). Inget ändras här."""
+    """(Plan, Target). Nothing changes here."""
     p = release.Plan(tr("Remove {name}", name=addon.name))
     p.reload = True
     with open(registry.REGISTRY, encoding="utf-8") as f:
@@ -116,7 +116,7 @@ def plan(reg, addon, delete_files=False):
     if os.path.lexists(work):
         paths.append((tr("Delete the folder {path}", path=work), work))
         real = os.path.realpath(work)
-        if real != os.path.abspath(work) and os.path.isdir(real):   # länk in i AddOns → klonen i arbetsmappen
+        if real != os.path.abspath(work) and os.path.isdir(real):   # link into AddOns → the clone in the work folder
             paths.append((tr("Delete the folder {path}", path=real), real))
     if addon.gitdir and os.path.isdir(addon.gitdir):
         paths.append((tr("Delete the git folder {path}", path=addon.gitdir), addon.gitdir))
@@ -141,7 +141,7 @@ def plan(reg, addon, delete_files=False):
 
 
 class Target:
-    """release.execute behöver en addon för filernas sökvägar – registret har en absolut sökväg."""
+    """release.execute needs an addon for the files' paths – the registry has an absolute path."""
     name = ""
     workdir = "/"
 

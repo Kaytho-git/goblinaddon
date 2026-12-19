@@ -1,4 +1,4 @@
-"""claude_run.py: körningen med ett låtsas-claude (ett litet Python-skript i PATH) – inget riktigt AI-konto används."""
+"""claude_run.py: the run with a fake claude (a small Python script in PATH) – no real AI account is used."""
 import json
 import os
 import stat
@@ -38,7 +38,7 @@ def fake_claude(tmp_path, monkeypatch):
     log = tmp_path / "log.json"
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("FAKE_LOG", str(log))
-    monkeypatch.setenv("LANG", "C")   # som Windows: inte UTF-8 – proc.kwargs måste ändå läsa UTF-8
+    monkeypatch.setenv("LANG", "C")   # like Windows: not UTF-8 – proc.kwargs must still read UTF-8
     monkeypatch.setattr(claude_run.ai, "load", lambda: {"provider": "claude"})
     monkeypatch.setattr(claude_run.ai, "cli_args", lambda: [])
     return lambda: json.loads(log.read_text(encoding="utf-8"))
@@ -68,7 +68,7 @@ def test_run_reads_utf8(fake_claude, tmp_path):
 
 
 def test_long_prompt_goes_via_stdin(fake_claude, tmp_path, monkeypatch):
-    monkeypatch.setattr(proc, "too_long", lambda argv: True)   # som på Windows med en lång prompt
+    monkeypatch.setattr(proc, "too_long", lambda argv: True)   # like on Windows with a long prompt
     prompt = "Förklara: " + "x" * 50000
     out = _run(prompt, tmp_path)
     log = fake_claude()
@@ -101,7 +101,7 @@ def test_ask_once_long_prompt(fake_claude, tmp_path, monkeypatch):
     assert fake_claude()["via_stdin"] is True
 
 
-# ── kommandot utan skalet runt (codex visar skalet) ──
+# ── the command without the shell around it (codex shows the shell) ──
 @pytest.mark.parametrize("cmd,inner", [
     ("/bin/bash -lc 'ls -la'", "ls -la"),
     ("bash -lc \"rg foo\"", "rg foo"),
@@ -116,7 +116,7 @@ def test_strip_shell(cmd, inner):
     assert claude_run._strip_shell(cmd) == inner
 
 
-# ── vilken prompt som flyttas till stdin ──
+# ── which prompt is moved to stdin ──
 def test_stdin_prompt(monkeypatch):
     monkeypatch.setattr(proc, "too_long", lambda argv: False)
     a = ["claude", "-p", "kort", "--verbose"]

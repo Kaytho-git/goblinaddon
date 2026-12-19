@@ -1,11 +1,11 @@
-// Editorn i fliken Filer (dec 2026): en fil ur FileList i Monaco (EditorView). Ändrad fil = diffvy mot senaste
-// commit inuti filen, den nya sidan går att redigera. Spara = Ctrl+S eller knappen → backend.saveFile
-// (gcpanel/editor.save: skriver bara om filen på disk är den som öppnades, annars frågar raden "ändrad utanför").
-// Osparat: ← / Esc / stänga fönstret / öppna en annan fil frågar först (Spara / Släng / Fortsätt redigera).
-// Felen på raderna: luacheck på texten som den står (även osparad) + Lua-felen från spelet (BugSack) i filen;
-// "N problem" i rubriken hoppar till nästa (som F8). Högerklick → Förklara / Låt AI rätta / Fråga AI … (frågan
-// skrivs i en rad ovanför koden) → backend.editorAsk → addonens chatt (askedAi: AddonPage byter till Chatt);
-// osparat sparas först (AI:n läser filen på disk). "Öppna i <editor>" startar den valda editorn. Binära/stora filer visas inte, bara knappen.
+// The editor in the Files tab (Dec 2026): a file from FileList in Monaco (EditorView). Changed file = diff view against the latest
+// commit inside the file, the new side can be edited. Save = Ctrl+S or the button → backend.saveFile
+// (gcpanel/editor.save: writes only if the file on disk is the one that was opened, otherwise the line "changed outside" asks).
+// Unsaved: ← / Esc / closing the window / opening another file asks first (Save / Throw away / Keep editing).
+// The errors on the lines: luacheck on the text as it stands (even unsaved) + the Lua errors from the game (BugSack) in the file;
+// "N problems" in the heading jumps to the next (like F8). Right-click → Explain / Let AI fix / Ask AI … (the question
+// is typed in a line above the code) → backend.editorAsk → the addon's chat (askedAi: AddonPage switches to Chat);
+// unsaved is saved first (the AI reads the file on disk). "Open in <editor>" starts the chosen editor. Binary/large files are not shown, only the button.
 import QtQuick
 import "Goblin" as G
 
@@ -13,27 +13,27 @@ FocusScope {
     id: fv
     property string name: ""
     property string path: ""
-    property var info: null            // editor.read, eller null medan den läses
-    property string last: ""           // senaste svaret (oförändrat → vyn rörs inte)
-    property string baseHash: ""       // filen på disk när den öppnades/sparades senast
-    property bool used: false          // WebEngine startas först när en fil har visats (och behålls sedan)
+    property var info: null            // editor.read, or null while it is being read
+    property string last: ""           // the latest answer (unchanged → the view is not touched)
+    property string baseHash: ""       // the file on disk when it was last opened/saved
+    property bool used: false          // WebEngine starts only once a file has been shown (and is then kept)
     property bool saving: false
-    property bool conflict: false      // filen har ändrats utanför sedan den öppnades
-    property var leave: null           // det som väntar på svar om osparat: {what: "back"|"close"|"open"|"ai", name, path, ai}
+    property bool conflict: false      // the file has been changed outside since it was opened
+    property var leave: null           // what waits for an answer about unsaved: {what: "back"|"close"|"open"|"ai", name, path, ai}
     property var aiAsk: null
-    property int nextLine: 0           // filen som öppnas härnäst visas på den raden (Ctrl+klick till en annan fil)
-    property bool showBack: true       // "← Filer" (inte i Koda själv: fillistan står bredvid)           // "Fråga AI …": raderna (editorns d) medan frågan skrivs
+    property int nextLine: 0           // the file opened next is shown at that line (Ctrl+click to another file)
+    property bool showBack: true       // "← Files" (not in Code yourself: the file list is beside it)           // "Ask AI …": the lines (the editor's d) while the question is typed
     signal back()
     signal note(string text)
-    signal closeWindow()               // fönstret får stängas nu (efter Spara/Släng)
+    signal closeWindow()               // the window may close now (after Save/Throw away)
     signal openOther(string name, string path)
-    signal findAll(string text)        // Ctrl+Shift+F i editorn (markerat ord med)
-    signal askedAi()                   // frågan skickad: visa chatten
+    signal findAll(string text)        // Ctrl+Shift+F in the editor (with the selected word)
+    signal askedAi()                   // the question sent: show the chat
 
     readonly property var choice: JSON.parse(backend.editorChoice)
     readonly property string editorName: choice.chosen ? (choice.chosen.name || qsTr("the system's choice")) : ""
     readonly property int cut: path.lastIndexOf("/") + 1
-    readonly property bool narrow: width < 640   // Koda själv med chatten bredvid: kortare texter i rubriken
+    readonly property bool narrow: width < 640   // Code yourself with the chat beside: shorter texts in the heading
     readonly property bool canShow: !!info && !info.error
     readonly property bool dirty: !!loader.item && loader.item.dirty && canShow
     readonly property int errors: loader.item && canShow ? loader.item.errors : 0
@@ -49,10 +49,10 @@ FocusScope {
         backend.readFile(n, p);
         forceActiveFocus();
     }
-    // läget lästes om: läs filen igen, men inte medan något är osparat (det skulle skriva över det man skrivit)
+    // the state was reread: read the file again, but not while something is unsaved (it would overwrite what you wrote)
     function reload() { if (path && !dirty && !saving) backend.readFile(name, path); }
     function discard() {
-        if (loader.item) loader.item.dirty = false;   // nästa gaShow nollställer också i sidan
+        if (loader.item) loader.item.dirty = false;   // the next gaShow also resets in the page
         last = "";
         conflict = false;
         backend.readFile(name, path);
@@ -76,7 +76,7 @@ FocusScope {
             backend.saveFile(name, path, text, baseHash, info.encoding || "utf-8", !!force);
         });
     }
-    // något vill lämna filen: fråga om något är osparat, annars gör det direkt
+    // something wants to leave the file: ask if something is unsaved, otherwise do it at once
     function request(what, n, p, line) {
         if (!dirty) {
             finish({ "what": what, "name": n, "path": p, "line": line || 0 });
@@ -84,7 +84,7 @@ FocusScope {
         }
         leave = { "what": what, "name": n || "", "path": p || "", "line": line || 0 };
     }
-    // Ctrl+klick på addonens egen kod: samma fil = till raden, annars den filen (osparat frågar först)
+    // Ctrl+click on the addon's own code: same file = to the line, otherwise that file (unsaved asks first)
     function goTo(p, line) {
         if (p === path) {
             if (loader.item) loader.item.reveal(line);
@@ -92,7 +92,7 @@ FocusScope {
             request("open", name, p, line);
         }
     }
-    // AI i editorn: "ask" väntar på frågan; osparat sparas först (AI:n läser filen på disk)
+    // AI in the editor: "ask" waits for the question; unsaved is saved first (the AI reads the file on disk)
     function ai(d) {
         if (d.kind === "ask" && !d.question) {
             aiAsk = d;
@@ -144,9 +144,9 @@ FocusScope {
         function onFileReady(n, p, json) {
             if (n !== fv.name || p !== fv.path)
                 return;
-            if (fv.info && json === fv.last)   // omläst men oförändrad: rör inte vyn (rullningen ligger kvar)
+            if (fv.info && json === fv.last)   // reread but unchanged: do not touch the view (the scroll stays)
                 return;
-            if (fv.dirty)                      // kom medan man skrev: släpp det (sparat/slängt läses om sedan)
+            if (fv.dirty)                      // came while typing: drop it (saved/thrown away is reread afterwards)
                 return;
             fv.last = json;
             const d = JSON.parse(json);
@@ -171,7 +171,7 @@ FocusScope {
                 fv.conflict = false;
                 if (loader.item) loader.item.markSaved();
                 fv.note(qsTr("Saved %1.").arg(fv.path));
-                backend.refresh_one(fv.name);   // läget (ändrad/ej pushad) och diffvyn läses om
+                backend.refresh_one(fv.name);   // the state (changed/not pushed) and the diff view are reread
                 const l = fv.leave;
                 if (l) fv.finish(l);
             } else if (d.error === "conflict") {
@@ -182,7 +182,7 @@ FocusScope {
     }
     Keys.onEscapePressed: fv.request("back")
 
-    // ── rubriken: ← Filer, sökvägen, läget, Spara, Öppna i … ──
+    // ── the heading: ← Files, the path, the state, Save, Open in … ──
     Item {
         id: head
         anchors { top: parent.top; left: parent.left; right: parent.right }
@@ -234,7 +234,7 @@ FocusScope {
         Text {
             id: stateT
             anchors { right: findBtn.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
-            // smal editor: bara ● för osparat (diffvyn visar själv att filen är ändrad sedan commit)
+            // narrow editor: only ● for unsaved (the diff view shows by itself that the file has changed since commit)
             text: fv.saving ? qsTr("Saving …")
                   : fv.dirty ? (fv.narrow ? "●" : "● " + qsTr("Not saved"))
                   : fv.narrow ? ""
@@ -244,7 +244,7 @@ FocusScope {
             font.family: "IBM Plex Sans"
             font.pixelSize: G.Type.meta + 1
         }
-        Btn {   // sök (och ersätt) i filen: Monacos sökruta, samma som Ctrl+F / Ctrl+H
+        Btn {   // search (and replace) in the file: Monaco's search box, same as Ctrl+F / Ctrl+H
             id: findBtn
             anchors { right: saveBtn.left; rightMargin: 4; verticalCenter: parent.verticalCenter }
             visible: fv.canShow
@@ -267,14 +267,14 @@ FocusScope {
             anchors { right: parent.right; verticalCenter: parent.verticalCenter }
             soft: true
             enabledState: !!fv.choice.chosen
-            // smal editor (Koda själv med chatten): bara editorns namn
+            // narrow editor (Code yourself with the chat): only the editor's name
             text: !fv.choice.chosen ? qsTr("No editor found") : fv.narrow ? "↗ " + fv.editorName : qsTr("Open in %1").arg(fv.editorName)
             onClicked: fv.openExternal()
         }
         Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#161D29" }
     }
 
-    // ── frågan: osparat på väg bort, eller filen ändrad utanför ──
+    // ── the question: unsaved on its way out, or the file changed outside ──
     Rectangle {
         id: ask
         visible: fv.conflict || !!fv.leave
@@ -321,7 +321,7 @@ FocusScope {
         }
     }
 
-    // ── "Fråga AI …": frågan om de markerade raderna ──
+    // ── "Ask AI …": the question about the selected lines ──
     Rectangle {
         id: aiRow
         visible: !!fv.aiAsk
@@ -375,7 +375,7 @@ FocusScope {
         }
     }
 
-    // ── filen ──
+    // ── the file ──
     Loader {
         id: loader
         anchors { top: aiRow.visible ? aiRow.bottom : ask.visible ? ask.bottom : head.bottom; topMargin: 6; left: parent.left; right: parent.right; bottom: parent.bottom }

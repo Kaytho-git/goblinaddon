@@ -1,14 +1,14 @@
-"""Uppdatering av GoblinAddon själv: finns det något nytt på GitHub, och vad är nytt?
+"""Update of GoblinAddon itself: is there something new on GitHub, and what is new?
 
-Två sätt, beroende på hur programmet körs:
-- Från källkoden (git-klon): `git fetch` mot grenens uppströms (t.ex. origin/main). Det nya = commits
-  som finns där men inte här (rubrik + text, utan Co-Authored-By-raderna). Uppdatera = en release.Plan med
-  `git pull --ff-only` (visas före) och sedan omstart. Stopp om egna ändringar eller egna commits är i vägen.
-- Färdigbyggt (PyInstaller): GitHub-releaserna med taggen app-v* (.github/workflows/build.yml) som är nyare än
-  `gcpanel/version.txt` (skrivs vid bygget). Det nya = releasernas text (commit-rubrikerna sedan förra releasen).
-  Ladda ner = filen för det här systemet öppnas i webbläsaren (där man är inloggad – repot är privat).
-  Utan inloggning går GitHub:s API bara mot ett publikt repo; annars används `gh api` om det finns.
-check() ändrar ingenting (fetch uppdaterar bara origin/…, inte filerna).
+Two ways, depending on how the program runs:
+- From source (git clone): `git fetch` against the branch's upstream (e.g. origin/main). The new = commits
+  that are there but not here (title + body, without the Co-Authored-By lines). Update = a release.Plan with
+  `git pull --ff-only` (shown first) and then a restart. Stops if own changes or own commits are in the way.
+- Prebuilt (PyInstaller): the GitHub releases with the tag app-v* (.github/workflows/build.yml) that are newer than
+  `gcpanel/version.txt` (written at build). The new = the releases' text (the commit titles since the previous release).
+  Download = the file for this system is opened in the browser.
+  Without login GitHub's API only works against a public repo; otherwise `gh api` is used if it exists.
+check() changes nothing (fetch only updates origin/…, not the files).
 """
 import json
 import os
@@ -23,11 +23,11 @@ import urllib.request
 from . import gitinfo, proc, release
 from .i18n import t as tr
 
-REPO = "Kaytho-git/goblinaddon"   # programmets eget repo (där releaserna app-v* ligger)
+REPO = "Kaytho-git/goblinaddon"   # the program's own repo (where the releases app-v* are)
 TAG_PREFIX = "app-v"
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 VERSION_FILE = os.path.join(HERE, "gcpanel", "version.txt")
-INSTALL_MARK = "<!-- installation"   # releasetexten: installationen efter den här raden visas bara på GitHub
+INSTALL_MARK = "<!-- installation"   # the release text: the installation after this line is shown only on GitHub
 TRAILER_RE = re.compile(r"^(Co-Authored-By|Claude-Session|Signed-off-by):", re.I)
 ASSET = {"linux": "GoblinAddon-linux.tar.gz", "win32": "GoblinAddon-windows.zip", "darwin": "GoblinAddon-mac.zip"}
 TIMEOUT = 30
@@ -48,7 +48,7 @@ def _parse(tag):
 
 
 def version():
-    """Versionen som visas: taggen i det byggda programmet, annars commiten (och grenen) i källkoden."""
+    """The version shown: the tag in the built program, otherwise the commit (and the branch) in the source."""
     try:
         with open(VERSION_FILE, encoding="utf-8") as f:
             v = f.read().strip()
@@ -68,14 +68,14 @@ def _clean_body(body):
 
 
 def _release_body(body):
-    """Releasetexten i uppdateringsrutan: bara det nya – inte rubrikerna och inte installationen sist."""
+    """The release text in the update box: only what is new – not the headings and not the installation at the end."""
     body = (body or "").split(INSTALL_MARK, 1)[0]
     return _clean_body("\n".join(ln for ln in body.splitlines() if not ln.lstrip().startswith("#")))
 
 
-# ── källkoden: git ──
+# ── the source: git ──
 def check_git(fetch=True):
-    """{kind: "git", available, changes: [{title, body, when, id}], upstream, blockers, current} eller {error}."""
+    """{kind: "git", available, changes: [{title, body, when, id}], upstream, blockers, current} or {error}."""
     rc, upstream, err = _git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}", timeout=10)
     if rc != 0:
         return {"kind": "git", "available": False, "changes": [], "current": version(),
@@ -89,7 +89,7 @@ def check_git(fetch=True):
     rc, out, _ = _git("log", "--no-merges", "--format=%H%x1f%s%x1f%ct%x1f%b%x1e", "HEAD..@{u}")
     changes = []
     for rec in out.split("\x1e"):
-        # str.strip() i _git räknar \x1e/\x1f som blanktecken – sista commitens tomma text kan saknas
+        # str.strip() in _git counts \x1e/\x1f as whitespace – the last commit's empty body may be missing
         parts = rec.strip("\n").split("\x1f")
         if len(parts) < 3 or not parts[0].strip():
             continue
@@ -111,7 +111,7 @@ def _blockers():
 
 
 def plan(info=None):
-    """release.Plan för uppdateringen från källkoden (git pull --ff-only). Ändrar inget."""
+    """release.Plan for the update from source (git pull --ff-only). Changes nothing."""
     info = info or check_git(fetch=False)
     p = release.Plan(tr("Update GoblinAddon"))
     n = len(info.get("changes") or [])
@@ -126,14 +126,14 @@ def plan(info=None):
 
 
 def requirements_changed(before):
-    """True om requirements.txt ändrades mellan `before` (commit) och HEAD – då kan pip behövas."""
+    """True if requirements.txt changed between `before` (commit) and HEAD – then pip may be needed."""
     rc, out, _ = _git("diff", "--name-only", before, "HEAD", "--", "requirements.txt", timeout=10)
     return rc == 0 and bool(out)
 
 
-# ── färdigbyggt: GitHub-releaser ──
+# ── prebuilt: GitHub releases ──
 def _api(path):
-    """GitHub:s API utan inloggning; privat repo (404) → `gh api` om gh finns och är inloggat."""
+    """GitHub's API without login; private repo (404) → `gh api` if gh exists and is logged in."""
     req = urllib.request.Request(f"https://api.github.com/{path}",
                                  headers={"Accept": "application/vnd.github+json", "User-Agent": "GoblinAddon"})
     try:
@@ -153,7 +153,7 @@ def _api(path):
 
 
 def check_release():
-    """{kind: "release", available, changes: [{title, body, when}], url, current} eller med error."""
+    """{kind: "release", available, changes: [{title, body, when}], url, current} or with error."""
     cur = version()
     try:
         rels = _api(f"repos/{REPO}/releases?per_page=30")
@@ -174,11 +174,11 @@ def check_release():
 
 
 def check():
-    """Rätt sorts kontroll för hur programmet körs. Kastar aldrig."""
+    """The right kind of check for how the program runs. Never raises."""
     try:
         if frozen():
             return check_release()
-        if not os.path.exists(os.path.join(HERE, ".git")):   # .git kan vara en fil (worktree)
+        if not os.path.exists(os.path.join(HERE, ".git")):   # .git can be a file (worktree)
             return {"kind": "none", "available": False, "changes": [], "current": version()}
         return check_git()
     except (OSError, subprocess.SubprocessError) as e:
@@ -186,7 +186,7 @@ def check():
 
 
 def system_text():
-    """Systemet för en felrapport, t.ex. "Windows 11", "macOS 15.2 (Apple chip)", "Fedora Linux 45"."""
+    """The system for a bug report, e.g. "Windows 11", "macOS 15.2 (Apple chip)", "Fedora Linux 45"."""
     try:
         if sys.platform == "darwin":
             chip = "Apple chip" if platform.machine() == "arm64" else "Intel"
@@ -199,12 +199,12 @@ def system_text():
             return name if "linux" in name.lower() else f"Linux ({name or platform.release()})"
         except OSError:
             return "Linux"
-    except Exception:   # aldrig fel i en felrapport
+    except Exception:   # never an error in a bug report
         return platform.platform()
 
 
 def report_url(current):
-    """Mallen för felrapporter på GitHub med version, sätt att köra och systemet ifyllda (inget annat skickas)."""
+    """The template for bug reports on GitHub with version, way of running and the system filled in (nothing else is sent)."""
     how = "downloaded program" if frozen() else "source code"
     q = {"template": "bug_report.yml", "version": f"{current or '?'} ({how})", "os": system_text()}
     return f"https://github.com/{REPO}/issues/new?" + urllib.parse.urlencode(q)

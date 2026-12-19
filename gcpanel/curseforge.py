@@ -1,15 +1,15 @@
-"""CurseForge-guiden: släpp till CurseForge för en addon som har ett GitHub-repo men inget släpp ännu, som en
-release.Plan (visas före OK, gör sedan exakt det).
+"""The CurseForge guide: release to CurseForge for an addon that has a GitHub repo but no release yet, as a
+release.Plan (shown before OK, then does exactly that).
 
-Användaren skapar projektet och en API-token på CurseForge och lägger själv in token som hemligheten
-CF_API_KEY på GitHub (texten i PlanPop säger hur, med länk till repots sida för hemligheter). GoblinAddon tar
-aldrig emot token: planen kollar bara med `gh secret list` (visar namnen, aldrig värdena) att den finns, och
-stoppar annars. Planen:
-  - skriver `.github/workflows/release.yml` (en tagg = toc:ns ## Version → BigWigs packager laddar upp) och
-    `.pkgmeta` (vad som inte följer med zippen: AI-filerna, docs, README …),
-  - committar bara de två filerna och pushar,
-  - sist registret: release = true, taggen = toc-versionen (som KeystoneDisplay).
-Efter det fungerar Släpp-knappen som för de andra addonsen.
+The user creates the project and an API token on CurseForge and adds the token themselves as the secret
+CF_API_KEY on GitHub (the text in PlanPop says how, with a link to the repo's page for secrets). GoblinAddon never
+receives the token: the plan only checks with `gh secret list` (shows the names, never the values) that it exists, and
+stops otherwise. The plan:
+  - writes `.github/workflows/release.yml` (a tag = the toc's ## Version → BigWigs packager uploads) and
+    `.pkgmeta` (what is left out of the zip: the AI files, docs, README …),
+  - commits only those two files and pushes,
+  - last the registry: release = true, the tag = the toc version (like KeystoneDisplay).
+After that the Release button works as for the other addons.
 """
 import json
 import os
@@ -90,7 +90,7 @@ def pkgmeta_text(name):
 
 
 def update_entry(text, name, changes):
-    """addons.json där posten `name` har fått `changes`; resten av filen orörd."""
+    """addons.json where the entry `name` has got `changes`; the rest of the file untouched."""
     for a, b in entry_spans(text):
         entry = json.loads(text[a:b])
         if entry.get("name") != name:
@@ -98,7 +98,7 @@ def update_entry(text, name, changes):
         entry.update(changes)
         body = ",\n".join(f"      {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}" for k, v in entry.items())
         new = text[:a] + "{\n" + body + "\n    }" + text[b:]
-        json.loads(new)  # måste fortfarande vara giltig JSON
+        json.loads(new)  # must still be valid JSON
         return new
     raise ValueError(name)
 
@@ -108,7 +108,7 @@ def _toc_title(addon, toc_file):
         m = re.search(r"^##\s*Title:\s*(.+?)\s*$", toc.read(addon.path(toc_file)), re.M)
     except OSError:
         return addon.name
-    title = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", m.group(1)) if m else addon.name   # färgkoder bort
+    title = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", m.group(1)) if m else addon.name   # colour codes removed
     return title.replace('"', "").replace("$", "").replace("`", "") or addon.name
 
 
@@ -116,16 +116,16 @@ SECRET = "CF_API_KEY"
 
 
 def secret_url(repo):
-    """Sidan på GitHub där användaren själv lägger in token som en ny hemlighet."""
+    """The page on GitHub where the user adds the token as a new secret themselves."""
     return f"https://github.com/{repo}/settings/secrets/actions/new"
 
 
 def secret_listed(repo):
-    """True/False: finns hemligheten CF_API_KEY i repot? None = gick inte att kolla. Bara namnen läses."""
+    """True/False: does the secret CF_API_KEY exist in the repo? None = could not check. Only the names are read."""
     try:
         r = subprocess.run(proc.resolve(["gh", "secret", "list", "--repo", repo]), capture_output=True,
                            env=gitinfo.ENV, timeout=60, **proc.kwargs())
-    except (subprocess.SubprocessError, RuntimeError, OSError):   # timeout, programmet kan inte köras
+    except (subprocess.SubprocessError, RuntimeError, OSError):   # timeout, the program cannot run
         return None
     if r.returncode != 0:
         return None
@@ -133,7 +133,7 @@ def secret_listed(repo):
 
 
 def step_registry(name, changes, expected):
-    """Python-steg sist: registret får release = true – bara om det inte ändrats sedan planen räknades ut."""
+    """Python step last: the registry gets release = true – only if it has not changed since the plan was computed."""
     def run():
         with open(registry.REGISTRY, encoding="utf-8") as f:
             now = f.read()
@@ -144,7 +144,7 @@ def step_registry(name, changes, expected):
 
 
 def plan(addon, project_id):
-    """Plan. Inget ändras här (gh secret list läser bara namnen)."""
+    """Plan. Nothing changes here (gh secret list only reads the names)."""
     project_id = (project_id or "").strip()
     p = release.Plan(tr("Release {name} to CurseForge – set up", name=addon.name))
     p.reload = True

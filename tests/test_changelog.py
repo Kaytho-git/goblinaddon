@@ -1,4 +1,4 @@
-"""changelog.py: utkastet och de fem stilarna."""
+"""changelog.py: the draft and the five styles."""
 import pytest
 
 from gcpanel import changelog

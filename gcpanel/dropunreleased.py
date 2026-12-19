@@ -1,9 +1,9 @@
-"""Ta bort osläppta commits som inte ändrar något (t.ex. ett test och dess ångring), som en release.Plan.
+"""Remove unreleased commits that change nothing (e.g. a test and its revert), as a release.Plan.
 
-Erbjuds bara när filerna i HEAD är exakt som i senaste taggen (`gitinfo.same_as_tag`): då försvinner bara commitarna,
-inget innehåll. `git reset --soft <tagg>` (arbetskatalogen och osparade ändringar rörs inte) och, om commitarna
-redan är pushade, `git push --force-with-lease=<gren>:<sha på GitHub>` – stoppar om GitHub har ändrats sedan
-planen räknades ut. Repot på GitHub läses bara (`git ls-remote`) när planen räknas ut.
+Offered only when the files in HEAD are exactly as in the latest tag (`gitinfo.same_as_tag`): then only the commits disappear,
+no content. `git reset --soft <tag>` (the work directory and unsaved changes are not touched) and, if the commits
+are already pushed, `git push --force-with-lease=<branch>:<sha on GitHub>` – stops if GitHub has changed since
+the plan was computed. The repo on GitHub is only read (`git ls-remote`) when the plan is computed.
 """
 from . import gitinfo, release
 from .i18n import t as tr
@@ -18,7 +18,7 @@ def _remote_sha(addon):
 
 
 def plan(addon):
-    """Plan. Inget ändras här."""
+    """Plan. Nothing changes here."""
     tag = gitinfo.last_tag(addon)
     p = release.Plan(tr("Remove the unreleased commits in {name}", name=addon.name))
     since = gitinfo.commits_since(addon, tag) if tag else []

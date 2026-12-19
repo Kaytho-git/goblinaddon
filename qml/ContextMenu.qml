@@ -1,5 +1,5 @@
-// En liten högerklicksmeny (fliken Filer, dec 2026). Läggs i `overlay` (sidan) så att den hamnar överst; stängs
-// av ett klick utanför, Esc eller ett val. Stil som popuperna: tät mörk ruta, svag kant, ingen accentlinje.
+// A small right-click menu (the Files tab, Dec 2026). Placed in `overlay` (the page) so that it ends up on top; closed
+// by a click outside, Esc or a choice. Style like the popups: dense dark box, faint border, no accent line.
 //   ContextMenu { id: menu; overlay: page; onPicked: id => … }
 //   menu.popup(item, x, y, [{ "id": "copy", "text": qsTr("Copy path") }, { "sep": true }, …])
 import QtQuick
@@ -40,7 +40,7 @@ Item {
         color: "#0F141C"
         border.width: 1
         border.color: "#1F2836"
-        MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton }   // klick i rutan stänger inte
+        MouseArea { anchors.fill: parent; acceptedButtons: Qt.LeftButton | Qt.RightButton }   // a click in the box does not close it
         Column {
             id: col
             x: 4

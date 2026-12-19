@@ -1,12 +1,12 @@
-"""Hämta mina addons från GitHub: alla repon på användarens konto som har en .toc blir poster i registret.
+"""Fetch my addons from GitHub: all repos on the user's account that have a .toc become entries in the registry.
 
-scan() läser bara (gh api): repona, deras filträd (toc, release-workflow, changelog), taggarna och toc-texten,
-och fyller i registret som newaddon gör (taggstil, version i toc eller ur taggen, changelog-stil). Varje repo
-får ett läge: redan i listan, finns redan lokalt (en mapp i AddOns vars git pekar på repot – kopplas in, klonas
-inte), eller klonas till arbetsmappen och länkas in i AddOns (symlink; junction på Windows).
+scan() only reads (gh api): the repos, their file trees (toc, release workflow, changelog), the tags and the toc text,
+and fills in the registry like newaddon does (tag style, version in the toc or from the tag, changelog style). Each repo
+gets a state: already in the list, already exists locally (a folder in AddOns whose git points to the repo – connected, not
+cloned), or cloned to the work folder and linked into AddOns (symlink; junction on Windows).
 
-plan() ger en release.Plan som visas före körning. I testläget (setup.TEST_DIR) klonas allt till testmappen och
-spelets AddOns rörs inte: inga länkar och inga befintliga mappar kopplas in.
+plan() gives a release.Plan shown before running. In test mode (setup.TEST_DIR) everything is cloned to the test folder and
+the game's AddOns is not touched: no links and no existing folders are connected.
 """
 import base64
 import json
@@ -21,7 +21,7 @@ from . import detect, gitinfo, newaddon, proc, registry, release, setup
 from .i18n import t as tr
 
 TIMEOUT = 30
-# gh sköter inloggningen åt git (privata repon), även om git inte är inställt för det
+# gh handles the login for git (private repos), even if git is not set up for it
 GH_CRED = ["-c", "credential.https://github.com.helper=",
            "-c", "credential.https://github.com.helper=!gh auth git-credential"]
 
@@ -55,7 +55,7 @@ _base = detect.toc_base
 
 
 def addon_tocs(paths):
-    """Toc-filerna som är riktiga addons: i roten, eller i en mapp med samma namn (Modul/Modul.toc)."""
+    """The toc files that are real addons: in the root, or in a folder of the same name (Module/Module.toc)."""
     out = []
     for p in paths:
         if not p.lower().endswith(".toc") or p.count("/") > 2:
@@ -71,7 +71,7 @@ tag_prefix = detect.tag_prefix
 
 
 def _remote_repo(path):
-    """owner/namn ur en mapps git-remote (github), eller None."""
+    """owner/name from a folder's git remote (github), or None."""
     try:
         r = subprocess.run([*gitinfo.GIT, "-C", path, "config", "--get", "remote.origin.url"],
                            capture_output=True, timeout=10, env=gitinfo.ENV, **proc.kwargs())
@@ -82,7 +82,7 @@ def _remote_repo(path):
 
 
 def _local_folders(addons_dir):
-    """{owner/namn: mapp} för mapparna i AddOns som har git med en GitHub-remote."""
+    """{owner/name: folder} for the folders in AddOns that have git with a GitHub remote."""
     out = {}
     if not addons_dir or not os.path.isdir(addons_dir):
         return out
@@ -106,13 +106,13 @@ def _one(r, reg_repos, local):
     root = [t for t in tocs if "/" not in t]
     if root:
         name, pack = _base(root[0]), []
-    else:   # flera addons i undermappar (t.ex. UI + UI_Config): mapparna länkas var för sig
+    else:   # several addons in subfolders (e.g. UI + UI_Config): the folders are linked separately
         pack = sorted({t.split("/")[0] for t in tocs if t.count("/") == 1})
         name = min(pack, key=len) if pack else r["name"]   # GoblincakesUI + GoblincakesUI_Config → GoblincakesUI
     tags = [t["name"] for t in (_api(f"repos/{nwo}/tags?per_page=100") or [])]
     texts = {}
 
-    def read(rel):   # varje fil ett anrop – bara det som behövs, och en gång
+    def read(rel):   # each file one call – only what is needed, and once
         if rel not in texts:
             texts[rel] = _file(nwo, rel, branch)
         return texts[rel]
@@ -135,7 +135,7 @@ def _one(r, reg_repos, local):
 
 
 def scan(reg):
-    """{"user", "addons": [...], "skipped": n, "test": bool} – läser bara. Tar några sekunder."""
+    """{"user", "addons": [...], "skipped": n, "test": bool} – only reads. Takes a few seconds."""
     if not shutil.which("gh"):
         raise RuntimeError(tr("gh (GitHub CLI) is missing."))
     user = _gh("api", "user", "-q", ".login").strip()
@@ -156,7 +156,7 @@ def _entry(d, workdir):
 
 
 def _rel(path, reg):
-    """Sökvägen i registrets stil: {workspace}/… eller {AddOns}/… när den ligger där."""
+    """The path in the registry's style: {workspace}/… or {AddOns}/… when it is there."""
     for key, base in (("{workspace}", registry.WORKSPACE_DIR), ("{AddOns}", reg.addons_dir)):
         if base and os.path.normpath(path).startswith(os.path.normpath(base) + os.sep):
             return key + "/" + os.path.relpath(path, base).replace(os.sep, "/")
@@ -170,7 +170,7 @@ def _link_cmd(src, dst):
 
 
 def found_notes(d):
-    """Vad som lästes ur addonen, för planen (så att användaren ser varför registret ser ut som det gör)."""
+    """What was read from the addon, for the plan (so the user sees why the registry looks the way it does)."""
     out = []
     for vf in d.get("version_files") or []:
         out.append(tr("{name}: the version is also in {file} – Release changes it there too.", name=d["name"], file=vf["file"]))
@@ -183,7 +183,7 @@ def found_notes(d):
 
 
 def plan(reg, data, chosen):
-    """Planen för de valda repona (owner/namn). Inget ändras här."""
+    """The plan for the chosen repos (owner/name). Nothing changes here."""
     p = release.Plan(tr("Fetch my addons from GitHub"))
     p.reload = True
     picked = [d for d in data["addons"] if d["repo"] in chosen and d["state"] != "listed"]
@@ -247,7 +247,7 @@ def plan(reg, data, chosen):
 
 
 class Target:
-    """release.execute behöver en addon för filernas sökvägar – registret har en absolut sökväg."""
+    """release.execute needs an addon for the files' paths – the registry has an absolute path."""
     name = ""
     workdir = "/"
 

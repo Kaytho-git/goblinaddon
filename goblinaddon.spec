@@ -1,25 +1,25 @@
-# PyInstaller-receptet för GoblinAddon: ett färdigt program för Linux, Windows och Mac (samma recept på alla tre).
-# Bygg: pyinstaller goblinaddon.spec   (pip install -r requirements.txt pyinstaller pillow)
-# Ut:   dist/GoblinAddon/              (Linux, Windows: mappen med programmet GoblinAddon / GoblinAddon.exe)
+# The PyInstaller recipe for GoblinAddon: a finished program for Linux, Windows and Mac (the same recipe on all three).
+# Build: pyinstaller goblinaddon.spec   (pip install -r requirements.txt pyinstaller pillow)
+# Out:  dist/GoblinAddon/              (Linux, Windows: the folder with the program GoblinAddon / GoblinAddon.exe)
 #       dist/GoblinAddon.app           (Mac)
-# Byggs på varje system för sig (PyInstaller kan inte bygga för ett annat system) – .github/workflows/build.yml.
-# Filerna läggs på samma platser som i källkoden, så sökvägarna (__file__) i koden stämmer i båda.
+# Built on each system separately (PyInstaller cannot build for another system) – .github/workflows/build.yml.
+# The files are put in the same places as in the source, so the paths (__file__) in the code are right in both.
 import os
 import sys
 
 NAME = "GoblinAddon"
-ICON_PNG = "icons/goblinaddon.png"   # PyInstaller gör .ico (Windows) / .icns (Mac) av den (Pillow)
+ICON_PNG = "icons/goblinaddon.png"   # PyInstaller makes .ico (Windows) / .icns (Mac) from it (Pillow)
 
 datas = [
-    ("qml", "qml"),                          # fönstret (QML, qml/Goblin)
-    ("editor", "editor"),                    # editorn (Monaco i WebEngine)
-    ("vendor/luacheck", "vendor/luacheck"),  # luacheck som följer med (gcpanel/luacheck_run.py)
-    ("gcpanel/lang", "gcpanel/lang"),        # språken
-    ("gcpanel/accents.json", "gcpanel"),     # accentfärgerna
+    ("qml", "qml"),                          # the window (QML, qml/Goblin)
+    ("editor", "editor"),                    # the editor (Monaco in WebEngine)
+    ("vendor/luacheck", "vendor/luacheck"),  # the bundled luacheck (gcpanel/luacheck_run.py)
+    ("gcpanel/lang", "gcpanel/lang"),        # the languages
+    ("gcpanel/accents.json", "gcpanel"),     # the accent colours
     ("icons", "icons"),
-    ("fonts", "fonts"),                      # typsnitten (goblinaddon.py, editor/index.html) + licenserna (OFL)
+    ("fonts", "fonts"),                      # the fonts (goblinaddon.py, editor/index.html) + the licences (OFL)
 ]
-if os.path.isfile("gcpanel/version.txt"):     # skrivs av bygget på GitHub (build.yml) – versionen update.py jämför
+if os.path.isfile("gcpanel/version.txt"):     # written by the build on GitHub (build.yml) – the version update.py compares
     datas.append(("gcpanel/version.txt", "gcpanel"))
 
 a = Analysis(
@@ -30,9 +30,9 @@ a = Analysis(
               "PySide6.QtMultimedia", "PySide6.QtBluetooth", "PySide6.QtSensors", "PySide6.QtSerialPort"],
 )
 
-# ── Mindre program: PySide6 tar med alla Qt:s QML-moduler, men fönstret använder bara QtQuick (+ Dialogs, Shapes,
-# Window) och QtWebEngine (editorn). Det som aldrig laddas tas bort. Språken: bara engelska och svenska
-# (gcpanel/lang). Provat: guiden, översikten och editorn med luacheck i det byggda programmet.
+# ── Smaller program: PySide6 includes all of Qt's QML modules, but the window only uses QtQuick (+ Dialogs, Shapes,
+# Window) and QtWebEngine (the editor). What is never loaded is removed. Languages: only English and Swedish
+# (gcpanel/lang). Tested: the guide, the overview and the editor with luacheck in the built program.
 UNUSED_QML = ("Qt3D", "QtCharts", "QtDataVisualization", "QtGraphs", "QtLocation", "QtMultimedia", "QtQuick3D",
               "QtRemoteObjects", "QtScxml", "QtSensors", "QtTest", "QtTextToSpeech", "QtWebView", "QtWayland")
 UNUSED_LIBS = ("Qt63D", "Qt6Charts", "Qt6DataVisualization", "Qt6Graphs", "Qt6Location", "Qt6Multimedia",
@@ -52,7 +52,7 @@ def _keep(dest):
     if any(f"{lib}." in name or f"{lib}_" in name or name.startswith(lib) or f"lib{lib}" in name
            for lib in UNUSED_LIBS):
         return False
-    # Mac: QtCharts.framework/… i stället för libQt6Charts.so
+    # Mac: QtCharts.framework/… instead of libQt6Charts.so
     if any(part.endswith(".framework") and part.startswith(lib.replace("Qt6", "Qt", 1))
            for part in parts for lib in UNUSED_LIBS):
         return False
@@ -70,8 +70,8 @@ exe = EXE(
     exclude_binaries=True,
     name=NAME,
     icon=ICON_PNG,
-    console=False,          # inget konsolfönster (Windows) – luacheck (--luacheck) skriver ändå till röret
-    upx=False,              # UPX gör Qt-biblioteken trasiga och larmar antivirus
+    console=False,          # no console window (Windows) – luacheck (--luacheck) still writes to the pipe
+    upx=False,              # UPX breaks the Qt libraries and triggers antivirus
 )
 coll = COLLECT(exe, a.binaries, a.datas, name=NAME, upx=False)
 

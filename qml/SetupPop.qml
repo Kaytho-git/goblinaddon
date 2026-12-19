@@ -1,6 +1,6 @@
-// Guiden vid första starten (och "Ändra …" i Inställningar): WoW-mappen, arbetsmappen, AI:n (Claude, ChatGPT,
-// Gemini eller utan AI) och GitHub – eller bara på datorn. Med GitHub första gången: sedan Hämta mina addons. gcpanel/setup.py gör jobbet; backend.setupScan letar i en tråd. Första gången går den
-// inte att stänga förrän den är klar (det finns inget att visa utan en WoW-mapp).
+// The guide at first start (and "Change …" in Settings): the WoW folder, the work folder, the AI (Claude, ChatGPT,
+// Gemini or without AI) and GitHub – or only on the computer. With GitHub the first time: then Fetch my addons. gcpanel/setup.py does the work; backend.setupScan searches in a thread. The first time it
+// cannot be closed until it is done (there is nothing to show without a WoW folder).
 import QtQuick
 import QtQuick.Dialogs
 import "Goblin" as G
@@ -14,7 +14,7 @@ Pop {
     property bool scanning: false
     property string aiPick: "claude"         // claude | codex | gemini | none
     property bool testMode: false
-    property string waiting: ""              // programmet vars inloggning guiden väntar på (frågar var 3:e s)
+    property string waiting: ""              // the program whose login the guide is waiting for (asks every 3 s)
     property int waitTicks: 0
     function startLogin(tool) {
         backend.openLogin(tool);
@@ -83,9 +83,9 @@ Pop {
             if (!sp.wowInfo.ok && sp.scan.wow.length)
                 sp.pick(sp.scan.wow[0]);
             if (sp.github && !sp.ghOk && sp.first)
-                sp.github = sp.t.gh && sp.t.gh.installed;   // gh saknas helt: föreslå "bara på datorn"
+                sp.github = sp.t.gh && sp.t.gh.installed;   // gh missing entirely: suggest "only on the computer"
             if (sp.first && sp.t.ai && sp.aiPick !== "none" && !sp.t.ai[sp.aiPick].installed) {
-                for (const k of ["claude", "codex", "gemini"])      // första som finns på datorn
+                for (const k of ["claude", "codex", "gemini"])      // the first one that exists on the computer
                     if (sp.t.ai[k] && sp.t.ai[k].installed) { sp.aiPick = k; break; }
             }
             sp.statusText = sp.scan.error ? sp.scan.error : "";
@@ -96,7 +96,7 @@ Pop {
         interval: 3000
         repeat: true
         onTriggered: {
-            if (!sp.visible || sp.waiting === "" || ++sp.waitTicks > 200) {   // högst 10 minuter
+            if (!sp.visible || sp.waiting === "" || ++sp.waitTicks > 200) {   // at most 10 minutes
                 stop();
                 sp.waiting = "";
                 return;
@@ -152,7 +152,7 @@ Pop {
         font.family: "IBM Plex Sans"
         font.pixelSize: G.Type.small
     }
-    // Ett AI-kort: namnet, läget (inte installerat / inte inloggad / klar) och knappen som löser det
+    // An AI card: the name, the state (not installed / not logged in / ready) and the button that fixes it
     component AiCard: Rectangle {
         id: card
         property string key
@@ -214,7 +214,7 @@ Pop {
             }
         }
     }
-    // Ett program (gh/git): läget och vad man gör om det inte är klart
+    // A program (gh/git): the state and what to do if it is not ready
     component ToolLine: Row {
         property string tool
         property string label

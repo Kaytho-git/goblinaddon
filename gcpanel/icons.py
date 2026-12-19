@@ -1,5 +1,5 @@
-"""Addonens egen ikon (toc:ns IconTexture) som en liten PNG i state/icons/, för menyn och översikten.
-Ikoner inne i spelet (Interface\\Icons\\…) finns inte som filer – då ritar fönstret ett monogram."""
+"""The addon's own icon (the toc's IconTexture) as a small PNG in state/icons/, for the menu and the overview.
+Icons inside the game (Interface\\Icons\\…) do not exist as files – then the window draws a monogram."""
 import os
 import re
 
@@ -10,7 +10,7 @@ EXTS = (".tga", ".png", ".jpg", ".jpeg", ".blp")
 
 
 def source(addon):
-    """Bildfilen som toc:n pekar på, eller None."""
+    """The image file the toc points to, or None."""
     for rel in addon.toc:
         try:
             with open(addon.path(rel), encoding="utf-8", errors="replace") as f:
@@ -34,7 +34,7 @@ def source(addon):
 
 
 def png(addon, size=64):
-    """Sökvägen till en cachad PNG (gjord om källan är nyare), eller "". Qt läser TGA; BLP kan inte läsas."""
+    """The path to a cached PNG (made if the source is newer), or "". Qt reads TGA; BLP cannot be read."""
     src = source(addon)
     if not src or src.lower().endswith(".blp"):
         return ""

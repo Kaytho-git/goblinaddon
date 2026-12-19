@@ -1,4 +1,4 @@
-"""setup.py: testläget och guiden."""
+"""setup.py: test mode and the guide."""
 import os
 
 import pytest
@@ -20,7 +20,7 @@ def test_test_mode_removes_login_variables():
 
 def test_terminal_command_linux_unsets_logins(monkeypatch):
     monkeypatch.setattr(setup.sys, "platform", "linux")
-    monkeypatch.setattr(setup.shutil, "which", lambda name: "/usr/bin/" + name)   # som om terminalen finns
+    monkeypatch.setattr(setup.shutil, "which", lambda name: "/usr/bin/" + name)   # as if the terminal exists
     cmd = " ".join(setup.terminal_command("gh auth login"))
     assert "GH_CONFIG_DIR" in cmd and "unset GH_TOKEN" in cmd
 
@@ -33,9 +33,9 @@ def popen(monkeypatch):
 
 
 def test_open_terminal_windows(monkeypatch, popen):
-    """Windows: eget konsolfönster, testlägets mappar som miljö – inga `set "…"` med citat som cmd.exe misstolkar."""
+    """Windows: own console window, the test mode's folders as environment – no `set "…"` with quotes that cmd.exe misreads."""
     monkeypatch.setattr(setup.sys, "platform", "win32")
-    monkeypatch.setenv("GH_TOKEN", "x")   # som om den fanns i datorns miljö
+    monkeypatch.setenv("GH_TOKEN", "x")   # as if it were in the computer's environment
     assert setup.open_terminal("gh auth login --insecure-storage") == ""
     argv, kw = popen[0]
     assert argv == ["cmd.exe", "/k", "gh auth login --insecure-storage"]

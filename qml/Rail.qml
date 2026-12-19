@@ -1,6 +1,6 @@
-// Den ihopfällda listan: en smal remsa med addonens ikoner (backend.sideCollapsed). Överst knappen som fäller
-// ut listan igen; prick i accent = addonen behöver något (status.js), ring = Claude arbetar; vald addon har en
-// accentlinje. Namnet syns när musen är över ikonen.
+// The collapsed list: a narrow strip with the addons' icons (backend.sideCollapsed). At the top the button that expands
+// the list again; dot in accent = the addon needs something (status.js), ring = Claude is working; the chosen addon has an
+// accent line. The name shows when the mouse is over the icon.
 import QtQuick
 import QtQuick.Shapes
 import "Goblin" as G
@@ -40,7 +40,7 @@ Rectangle {
             MouseArea { id: expArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rail.expand() }
         }
     }
-    // patchrutan (samma som inforadens "Patchkoll" i den utfällda listan)
+    // the patch box (same as the info line's "Patch check" in the expanded list)
     Item {
         id: patchBtn
         anchors.top: head.bottom
@@ -82,7 +82,7 @@ Rectangle {
             }
         }
     }
-    // ny version av GoblinAddon (update.py): en accentfylld pil, bara då
+    // new version of GoblinAddon (update.py): an accent-filled arrow, only then
     Item {
         id: updBtn
         anchors.top: patchBtn.bottom
@@ -95,7 +95,7 @@ Rectangle {
             height: 32
             radius: 5
             color: updArea.containsMouse ? Qt.lighter(accent.color, 1.12) : accent.color
-            Shape {   // pil ner = uppdatering
+            Shape {   // arrow down = update
                 anchors.centerIn: parent
                 width: 24
                 height: 24
@@ -156,7 +156,7 @@ Rectangle {
                 source: rail.icons[cell.a.name] || ""
                 opacity: cell.a.loaded ? 1 : 0.5
             }
-            Rectangle {   // behöver något
+            Rectangle {   // needs something
                 visible: S.needs(cell.a, rail.interfaceNo)
                 x: parent.width / 2 + 9
                 y: parent.height / 2 - 15
@@ -194,7 +194,7 @@ Rectangle {
         }
     }
 
-    // namnet bredvid remsan (utanför listan, som annars klipper det)
+    // the name beside the strip (outside the list, which would otherwise clip it)
     Rectangle {
         visible: rail.hoverName !== ""
         x: rail.width + 6

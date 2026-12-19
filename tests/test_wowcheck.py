@@ -1,4 +1,4 @@
-"""wowcheck.py: GoblinAddons inbyggda felkoll för addons utan egen .luacheckrc (syntax + globaler)."""
+"""wowcheck.py: GoblinAddon's built-in lint for addons without their own .luacheckrc (syntax + globals)."""
 import json
 import os
 import shutil
@@ -49,13 +49,13 @@ def test_check(workspace):
                        'print(UnitNmae("player"))\nfunction Checked.Go() leaked = 1 end\n'
                        'if OldApi then OldApi() end\n'})
     cfg = wowcheck.config_for(a)
-    assert cfg and cfg.startswith(wowcheck.DIR) and not os.path.exists(a.path(".luacheckrc"))   # aldrig i repot
+    assert cfg and cfg.startswith(wowcheck.DIR) and not os.path.exists(a.path(".luacheckrc"))   # never in the repo
     n, text = gitinfo.luacheck(a)
     names = sorted(r["message"].split("'")[1] for r in wowcheck.parse(text))
-    assert names == ["UnitNmae", "leaked"], text                # stavfel + global av misstag, inte OldApi
+    assert names == ["UnitNmae", "leaked"], text                # typo + global by mistake, not OldApi
     rows = wowcheck.parse(text)
     assert rows[0]["file"] == "Checked.lua" and rows[0]["line"] in (4, 5)
-    write(a.path(".luacheckrc"), 'std = "lua51"\n')            # egen .luacheckrc gäller i stället
+    write(a.path(".luacheckrc"), 'std = "lua51"\n')            # own .luacheckrc applies instead
     assert wowcheck.config_for(a) is None and wowcheck.args_for(a) == []
     shutil.rmtree(a.workdir)
 

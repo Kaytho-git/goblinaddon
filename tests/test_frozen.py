@@ -1,5 +1,5 @@
-"""Det färdigbyggda programmet (goblinaddon.spec): inställningarna på systemets vanliga plats, och miljön för
-git/claude/gh som när man startar från terminalen (proc.fix_frozen_env)."""
+"""The prebuilt program (goblinaddon.spec): the settings in the system's usual place, and the environment for
+git/claude/gh as when starting from the terminal (proc.fix_frozen_env)."""
 import importlib
 import ntpath
 import os
@@ -24,7 +24,7 @@ def test_user_data_dir_per_system(monkeypatch):
 
 
 def test_frozen_state_not_next_to_program(monkeypatch, tmp_path):
-    """Färdigbyggt: state i användarens mapp, och ../addons.json bredvid programmet används aldrig."""
+    """Prebuilt: state in the user's folder, and ../addons.json next to the program is never used."""
     monkeypatch.delenv("GOBLINADDON_STATE", raising=False)
     monkeypatch.delenv("GOBLINADDON_TEST", raising=False)
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
@@ -34,7 +34,7 @@ def test_frozen_state_not_next_to_program(monkeypatch, tmp_path):
         s = importlib.reload(setup)
         assert s.STATE_DIR == os.path.join(str(tmp_path), "goblinaddon")
         assert s.LEGACY_WORKSPACE is None
-        assert s.load() is None   # ingen guide hoppas över
+        assert s.load() is None   # no guide skipped
     finally:
         monkeypatch.undo()
         importlib.reload(setup)
@@ -54,7 +54,7 @@ def test_linux_library_path_restored(monkeypatch):
     monkeypatch.setenv("LD_LIBRARY_PATH_ORIG", "/mine")
     proc.fix_frozen_env()
     assert os.environ["LD_LIBRARY_PATH"] == "/mine" and "LD_LIBRARY_PATH_ORIG" not in os.environ
-    monkeypatch.setenv("LD_LIBRARY_PATH", "/app/_internal")   # inget eget från början → tas bort
+    monkeypatch.setenv("LD_LIBRARY_PATH", "/app/_internal")   # nothing of its own from the start → removed
     proc.fix_frozen_env()
     assert "LD_LIBRARY_PATH" not in os.environ
 
@@ -73,12 +73,12 @@ def test_mac_path_from_login_shell(monkeypatch):
     proc.fix_frozen_env()
     path = os.environ["PATH"].split(":")
     assert seen["argv"][:2] == ["/bin/zsh", "-ilc"]
-    assert path[:3] == ["/opt/homebrew/bin", "/Users/a/.npm/bin", "/usr/bin"]   # skalets ordning först
+    assert path[:3] == ["/opt/homebrew/bin", "/Users/a/.npm/bin", "/usr/bin"]   # the shell's order first
     assert path.count("/usr/bin") == 1 and "/bin" in path and "/usr/local/bin" in path
 
 
 def test_mac_path_without_shell(monkeypatch):
-    """Skalet svarar inte: de vanliga mapparna (Homebrew, npm) läggs ändå till."""
+    """The shell does not answer: the usual folders (Homebrew, npm) are added anyway."""
     monkeypatch.setattr(proc.sys, "frozen", True, raising=False)
     monkeypatch.setattr(proc.sys, "platform", "darwin")
     monkeypatch.setenv("PATH", "/usr/bin:/bin")

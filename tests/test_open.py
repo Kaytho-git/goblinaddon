@@ -1,5 +1,5 @@
-"""editor.open_path / reveal / show_in_folder på Linux, Windows och Mac. Inget program startas på riktigt:
-sys.platform byts ut och kommandona samlas i en lista (fake_system)."""
+"""editor.open_path / reveal / show_in_folder on Linux, Windows and Mac. No program is really started:
+sys.platform is swapped out and the commands are collected in a list (fake_system)."""
 import os
 import subprocess
 
@@ -11,7 +11,7 @@ from gcpanel import editor, registry
 
 @pytest.fixture
 def fake_system(monkeypatch):
-    """fake_system(platform, which=…, gdbus_ok=…) → listan med det som skulle ha startats."""
+    """fake_system(platform, which=…, gdbus_ok=…) → the list of what would have been started."""
     started = []
 
     def setup(platform, which=("xdg-open", "gdbus"), gdbus_ok=True):
@@ -81,7 +81,7 @@ def test_reveal_linux_file_manager(fake_system, files):
 def test_reveal_linux_falls_back_to_folder(fake_system, files):
     started = fake_system("linux", gdbus_ok=False)
     assert editor.reveal(str(files / "Core.lua")) == ""
-    assert started[-1] == ["xdg-open", str(files)]   # mappen, inte filen
+    assert started[-1] == ["xdg-open", str(files)]   # the folder, not the file
 
 
 def test_reveal_linux_nothing(fake_system, files):
@@ -108,7 +108,7 @@ def test_reveal_mac(fake_system, files, name, expected):
     assert started == [expected + [str(files / name)]]
 
 
-# ── show_in_folder (högerklicket i fliken Filer) ──
+# ── show_in_folder (the right-click in the Files tab) ──
 def _addon(path):
     return registry.Addon(name="Op", repo="", workdir=str(path), gitdir=None, branch="main", toc=[],
                           tag_prefix=None, version_in_toc=True)
@@ -125,7 +125,7 @@ def test_show_in_folder_outside(fake_system, files):
     assert editor.show_in_folder(_addon(files), "../../etc/passwd") == "outside"
 
 
-# ── editorlistan: "systemets val" ──
+# ── the editor list: "the system's choice" ──
 @pytest.mark.parametrize("platform,which,listed", [("linux", ("xdg-open",), True), ("linux", (), False),
                                                    ("win32", (), True), ("darwin", (), True)])
 def test_system_choice_in_editor_list(fake_system, platform, which, listed):

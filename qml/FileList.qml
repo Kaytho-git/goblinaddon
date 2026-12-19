@@ -1,14 +1,14 @@
-// Fliken Filer (dec 2026): vad toc-filerna laddar, i laddordning (XML-filernas innehåll indraget under dem), ur
-// backend.fileList → filesReady (gcpanel/tocfiles.py). En rubrik per toc (varje toc = ett eget addon i spelet).
-// Det som behöver göras syns: filer som saknas (rött) och .lua/.xml som ingen toc laddar (gult). Libs och övriga
-// filer är hopfällda. Klick på en fil (eller toc-rubriken) → openFile(sökväg relativt addonens mapp) → läsvyn (FileView).
-// Högerklick → ContextMenu: visa, öppna i editorn, toc-planen, kopiera sökväg (hela / i addonen), visa i filhanteraren.
-// "+ Ny fil" överst → newFile(mappen: den öppna filens, annars den första toc-filens) → PlanPop (Ny fil).
-// compact (Koda själv: listan som smal kolumn bredvid editorn): toc-sökvägen och länkarna döljs (finns i högerklicket),
-// lägesorden blir en prick; current = filen som är öppen i editorn (markerad).
-// Sök i alla filer (fältet överst, Ctrl+Shift+F): backend.searchFiles → searchReady (gcpanel/search.py); träffarna
-// ersätter listan medan något står i fältet, klick → openAt(fil, rad). Aa = skiftläge, ab = hela ord, .* = mönster.
-// ⇄ → ersätt-raden: "Ersätt alla …" → replaceAll(params) → PlanPop "replace" (diffen visas före, inget committas).
+// The Files tab (Dec 2026): what the toc files load, in load order (the XML files' contents indented under them), from
+// backend.fileList → filesReady (gcpanel/tocfiles.py). One heading per toc (each toc = an addon of its own in the game).
+// What needs doing shows: missing files (red) and .lua/.xml that no toc loads (yellow). Libs and other
+// files are collapsed. Click on a file (or the toc heading) → openFile(path relative to the addon's folder) → the read view (FileView).
+// Right-click → ContextMenu: show, open in the editor, the toc plan, copy path (full / in the addon), show in the file manager.
+// "+ New file" at the top → newFile(the folder: the open file's, otherwise the first toc file's) → PlanPop (New file).
+// compact (Code yourself: the list as a narrow column beside the editor): the toc path and the links are hidden (they are in the right-click),
+// the state words become a dot; current = the file open in the editor (highlighted).
+// Search all files (the field at the top, Ctrl+Shift+F): backend.searchFiles → searchReady (gcpanel/search.py); the hits
+// replace the list while something is in the field, click → openAt(file, line). Aa = match case, ab = whole words, .* = pattern.
+// ⇄ → the replace row: "Replace all …" → replaceAll(params) → PlanPop "replace" (the diff is shown first, nothing is committed).
 import QtQuick
 import "Goblin" as G
 import "status.js" as S
@@ -16,36 +16,36 @@ import "status.js" as S
 Item {
     id: fl
     property string name: ""
-    property var info: null          // tocfiles.files som objekt, eller {error}
+    property var info: null          // tocfiles.files as an object, or {error}
     property string loadedFor: ""
     property bool showLibs: false
     property bool showOther: false
     signal openFile(string path)
-    signal tocAction(string what)    // "tocadd:<fil>" | "tocremove:<fil>" → PlanPop (gcpanel/tocedit.py)
+    signal tocAction(string what)    // "tocadd:<file>" | "tocremove:<file>" → PlanPop (gcpanel/tocedit.py)
     signal note(string text)
     signal newFile(string dir)
     signal openAt(string path, int line)
     signal replaceAll(string params)   // json {query, replace, case, regex, word}
     property bool compact: false
-    property string current: ""       // filen som visas i editorn
-    property var menuRow: null        // raden högerklicksmenyn gäller
+    property string current: ""       // the file shown in the editor
+    property var menuRow: null        // the row the right-click menu applies to
 
     readonly property var rows: build(info, showLibs, showOther)
 
-    // ── sök i alla filer ──
+    // ── search all files ──
     property bool sCase: false
     property bool sWord: false
     property bool sRegex: false
     property bool showReplace: false
     property int searchSeq: 0
-    property var found: null          // search.find, eller null
-    property string optHint: ""       // vad knappen under musen gör (Aa, ab, .*, ⇄) – i raden under fältet
+    property var found: null          // search.find, or null
+    property string optHint: ""       // what the button under the mouse does (Aa, ab, .*, ⇄) – in the line under the field
     readonly property bool searching: searchField.text !== ""
     readonly property var hitRows: buildHits(found)
     function nFiles(n) {      // "1 fil" / "3 filer"
         return n === 1 ? qsTr("1 file") : qsTr("%1 files").arg(n);
     }
-    function search(text) {   // Ctrl+Shift+F: fältet får fokus (med markerat ord om det finns)
+    function search(text) {   // Ctrl+Shift+F: the field gets focus (with the selected word if there is one)
         if (text)
             searchField.text = text;
         searchField.field.forceActiveFocus();
@@ -103,7 +103,7 @@ Item {
         loadedFor = name;
         backend.fileList(name);
         if (searching)
-            searchAgain();   // filerna kan ha ändrats (t.ex. efter Ersätt alla)
+            searchAgain();   // the files may have changed (e.g. after Replace all)
     }
     function base(path, dir) {
         return dir && path.indexOf(dir + "/") === 0 ? path.slice(dir.length + 1) : path;
@@ -112,7 +112,7 @@ Item {
         const i = p.lastIndexOf("/");
         return i < 0 ? "" : p.slice(0, i);
     }
-    // platt lista med rader: {kind: toc|file|section|group|note, …}
+    // flat list of rows: {kind: toc|file|section|group|note, …}
     function build(d, libs, other) {
         const out = [];
         if (!d || d.error)
@@ -120,10 +120,10 @@ Item {
         for (const t of d.tocs) {
             const dir = dirOf(t.toc);
             let libCount = t.files.filter(f => f.lib).length;
-            let hideShown = false;   // "▾ dölj libs" bara på den första
+            let hideShown = false;   // "▾ hide libs" only on the first
             out.push({ kind: "toc", title: t.title || t.toc.split("/").pop().replace(/\.toc$/i, ""), path: t.toc, full: t.toc,
                        git: t.git, missing: t.missingToc, count: t.files.length });
-            let libTop = -1;   // djupet för den lib-rad som visas när libs är hopfällda
+            let libTop = -1;   // the depth for the lib row shown when libs are collapsed
             for (const f of t.files) {
                 if (f.lib && !libs && !f.missing) {
                     if (libTop >= 0 && f.depth > libTop)
@@ -131,7 +131,7 @@ Item {
                     libTop = f.depth;
                     out.push({ kind: "file", path: base(f.path, dir), full: f.path, depth: f.depth, git: f.git, missing: false,
                                lib: true, libToggle: libCount });
-                    libCount = 0;   // antalet bara på den första
+                    libCount = 0;   // the count only on the first
                     continue;
                 }
                 libTop = -1;
@@ -173,7 +173,7 @@ Item {
         return info && info.tocs && info.tocs.length ? dirOf(info.tocs[0].toc) : "";
     }
 
-    // "+ Ny fil" till höger överst
+    // "+ New file" at the top right
     Btn {
         id: newBtn
         anchors { top: parent.top; right: parent.right; rightMargin: 6 }
@@ -182,10 +182,10 @@ Item {
         onClicked: fl.newFile(fl.dirOfCurrent())
     }
 
-    // det som behöver göras, en rad överst (bara när något avviker)
+    // what needs doing, one line at the top (only when something deviates)
     Row {
         id: summary
-        // smal lista (Koda själv): inte plats bredvid "+ Ny fil" – rubrikerna i listan säger samma sak
+        // narrow list (Code yourself): no room beside "+ New file" – the headings in the list say the same thing
         visible: !fl.compact && (fl.missingCount > 0 || fl.unlistedCount > 0)
         anchors { left: parent.left; verticalCenter: newBtn.verticalCenter }
         spacing: 10
@@ -212,7 +212,7 @@ Item {
         }
     }
 
-    // ── sökfältet (och ersätt-raden) under "+ Ny fil" ──
+    // ── the search field (and the replace row) under "+ New file" ──
     Column {
         id: searchBox
         anchors { top: newBtn.bottom; topMargin: 6; left: parent.left; right: parent.right; rightMargin: 6 }
@@ -225,12 +225,12 @@ Item {
             height: 30
             fontSize: G.Type.small
             hint: qsTr("Search in all files …")
-            field.anchors.rightMargin: opts.width + 10   // texten (och platshållaren) slutar före Aa ab .* ⇄
+            field.anchors.rightMargin: opts.width + 10   // the text (and the placeholder) ends before Aa ab .* ⇄
             onEdited: searchTimer.restart()
             onAccepted: fl.searchAgain()
             Keys.onEscapePressed: { text = ""; fl.found = null; }
             Keys.onDownPressed: hits.forceActiveFocus()
-            // Aa ab .* ⇄ till höger i fältet
+            // Aa ab .* ⇄ at the right of the field
             Row {
                 id: opts
                 anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
@@ -295,7 +295,7 @@ Item {
         }
     }
 
-    // ── träffarna (medan något står i sökfältet) ──
+    // ── the hits (while something is in the search field) ──
     Text {
         id: hitSum
         visible: fl.searching || fl.optHint !== ""
@@ -337,7 +337,7 @@ Item {
                 radius: 3
                 color: "#10151E"
             }
-            Text {   // filen
+            Text {   // the file
                 visible: hrow.r.kind === "file"
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; bottomMargin: 4 }
                 elide: Text.ElideLeft
@@ -347,7 +347,7 @@ Item {
                 font.family: "IBM Plex Mono"
                 font.pixelSize: G.Type.meta + 1
             }
-            Row {   // raden
+            Row {   // the line
                 visible: hrow.r.kind === "hit"
                 anchors { left: parent.left; leftMargin: 4; right: parent.right; verticalCenter: parent.verticalCenter }
                 spacing: 8
@@ -409,7 +409,7 @@ Item {
                 Rectangle { visible: row.isCurrent; width: 2; height: parent.height - 8; anchors.verticalCenter: parent.verticalCenter; radius: 1; color: accent.color }
             }
 
-            // ── rubrik per toc ──
+            // ── heading per toc ──
             Item {
                 visible: row.r.kind === "toc"
                 anchors.fill: parent
@@ -442,7 +442,7 @@ Item {
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#161D29" }
             }
 
-            // ── avsnitt (Laddas aldrig, Övriga filer) ──
+            // ── section (Never loaded, Other files) ──
             Item {
                 visible: row.r.kind === "section"
                 anchors.fill: parent
@@ -466,7 +466,7 @@ Item {
                 Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#161D29" }
             }
 
-            // ── en fil (eller en mapp med många övriga filer) ──
+            // ── a file (or a folder with many other files) ──
             Item {
                 visible: row.r.kind === "file" || row.r.kind === "group"
                 anchors.fill: parent
@@ -494,7 +494,7 @@ Item {
                     font.family: row.r.kind === "group" ? "IBM Plex Sans" : "IBM Plex Mono"
                     font.pixelSize: G.Type.meta + 1
                 }
-                // "▸ 52 i libs" / "▾ dölj libs": egen klickyta (raden själv öppnar filen)
+                // "▸ 52 in libs" / "▾ hide libs": its own click area (the row itself opens the file)
                 Text {
                     id: libText
                     visible: !!row.r.libToggle
@@ -512,7 +512,7 @@ Item {
                         onClicked: fl.showLibs = !fl.showLibs
                     }
                 }
-                // det som går att göra åt varningen: en plan som visas före (inget ändras förrän OK)
+                // what can be done about the warning: a plan shown first (nothing changes until OK)
                 Text {
                     id: actText
                     visible: !fl.compact && row.r.kind === "file" && (!!row.r.unlisted || row.r.missing)
@@ -538,7 +538,7 @@ Item {
                           : row.r.unlisted ? qsTr("not in toc") + (row.r.git ? " · " + fl.markText(row.r.git) : "")
                           : row.r.kind === "group" ? (row.r.changed ? qsTr("%1 changed").arg(row.r.changed) : "")
                           : fl.markText(row.r.git)
-                    text: fl.compact ? (full ? "●" : "") : full   // smal kolumn: bara en prick i lägets färg
+                    text: fl.compact ? (full ? "●" : "") : full   // narrow column: only a dot in the state's colour
                     color: row.r.missing ? accent.errorBright : row.r.unlisted ? S.color("warn", accent) : "#6FA8F0"
                     font.family: "IBM Plex Sans"
                     font.pixelSize: G.Type.meta + 1
@@ -557,7 +557,7 @@ Item {
             MouseArea {
                 id: fileArea
                 anchors.fill: parent
-                z: -1   // under libs-textens egen klickyta
+                z: -1   // under the libs text's own click area
                 readonly property bool menus: row.r.kind === "file" || row.r.kind === "toc" || row.r.kind === "group"
                 hoverEnabled: row.clickable
                 enabled: row.clickable || menus
@@ -584,7 +584,7 @@ Item {
     }
     Scroll { flick: view }
 
-    // ── högerklicksmenyn ──
+    // ── the right-click menu ──
     ContextMenu {
         id: menu
         overlay: fl

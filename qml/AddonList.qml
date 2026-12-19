@@ -1,7 +1,7 @@
-// Listan till vänster är översikten (variant B, dec 2026 – fönstret är framme hela tiden, så lugnt och tätt):
-// huvudet (+ ny addon, ↻ hämta, inställningar), sök, en rad om WoW/toc/GitHub, patchkollen medan den går, och
-// addonsen i två grupper: BEHÖVER NÅGOT först, sedan KLARA. En rad = ikon, namn, version, senaste commit (eller
-// Claudes senaste steg) och till höger läget i färg – eller bara datumet när allt är klart.
+// The list on the left is the overview (variant B, Dec 2026 – the window is up all the time, so calm and dense):
+// the header (+ new addon, ↻ fetch, settings), search, one line about WoW/toc/GitHub, the patch check while it runs, and
+// the addons in two groups: NEEDS SOMETHING first, then DONE. A row = icon, name, version, latest commit (or
+// Claude's latest step) and on the right the state in colour – or just the date when everything is done.
 import QtQuick
 import QtQuick.Shapes
 import "Goblin" as G
@@ -114,7 +114,7 @@ Rectangle {
             anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
             spacing: 2
             IconButton { path: "M12 5v14M5 12h14"; onClicked: menu.action("newaddon") }
-            IconButton { path: "M13 3L5 14h6l-1 7 8-11h-6l1-7z"; onClicked: menu.action("patch") }   // patchkollen (som remsans blixt)
+            IconButton { path: "M13 3L5 14h6l-1 7 8-11h-6l1-7z"; onClicked: menu.action("patch") }   // the patch check (like the strip's lightning bolt)
             IconButton {
                 path: "M19 12a7 7 0 1 1-2.05-4.95M19 4v4h-4"
                 spin: menu.busy.length > 0
@@ -122,11 +122,11 @@ Rectangle {
                 onClicked: if (!menu.busy.length) menu.action("fetch")
             }
             IconButton { path: "M4 7h9M17 7h3M15 4.5v5M4 12h3M11 12h9M9 9.5v5M4 17h11M19 17h1M17 14.5v5"; onClicked: menu.action("settings") }
-            IconButton { path: "M14 6l-6 6 6 6M19 6l-6 6 6 6"; onClicked: menu.action("collapse") }   // fäll ihop till ikonremsan
+            IconButton { path: "M14 6l-6 6 6 6M19 6l-6 6 6 6"; onClicked: menu.action("collapse") }   // collapse to the icon strip
         }
     }
 
-    // ── ny version av GoblinAddon på GitHub (update.py) – syns bara då ──
+    // ── new version of GoblinAddon on GitHub (update.py) – shows only then ──
     readonly property var upd: JSON.parse(backend.updateInfo)
     Item {
         id: updRow
@@ -141,8 +141,8 @@ Rectangle {
         }
     }
 
-    // ── läget: Skapa med AI (bara chatten; Filer för att öppna/ändra) / Koda själv (editorn; med AI = chatten bredvid)
-    //    – ett val för hela fönstret ──
+    // ── the mode: Create with AI (only the chat; Files to open/change) / Code yourself (the editor; with AI = the chat beside it)
+    //    – one choice for the whole window ──
     Row {
         id: modeRow
         anchors { top: updRow.bottom; left: parent.left; leftMargin: 14 }
@@ -157,7 +157,7 @@ Rectangle {
                 onClicked: backend.setWorkMode(modelData[0])
             }
         }
-        // Koda själv: AI inkopplad = chatten bredvid editorn (och AI-valen i högerklicket); ur = bara editorn
+        // Code yourself: AI connected = the chat beside the editor (and the AI options in the right-click); off = only the editor
         Btn {
             visible: backend.workMode === "code"
             implicitHeight: 30
@@ -167,7 +167,7 @@ Rectangle {
         }
     }
 
-    // ── sök ──
+    // ── search ──
     G.FlatField {
         id: search
         v2: true
@@ -179,10 +179,10 @@ Rectangle {
         Keys.onEscapePressed: text = ""
     }
 
-    // ── WoW, toc och GitHub på en rad; toc-delen öppnar patchuppdateringen ──
+    // ── WoW, toc and GitHub on one line; the toc part opens the patch update ──
     Item {
         id: infoRow
-        clip: true   // går aldrig in över addonsidan
+        clip: true   // never runs into the addon page
         anchors { top: search.bottom; topMargin: 10; left: parent.left; right: parent.right; leftMargin: 16; rightMargin: 16 }
         height: 18
         Row {
@@ -213,7 +213,7 @@ Rectangle {
         }
     }
 
-    // ── patchkollen medan den går ──
+    // ── the patch check while it runs ──
     Item {
         id: patchRow
         readonly property int total: menu.patch.total || 0
@@ -315,7 +315,7 @@ Rectangle {
                 source: menu.icons[ar.a.name] || ""
                 opacity: ar.a.loaded ? 1 : 0.5
             }
-            // rad 1: namn … version
+            // row 1: name … version
             Text {
                 id: nameText
                 x: 52
@@ -336,7 +336,7 @@ Rectangle {
                 font.family: "IBM Plex Mono"
                 font.pixelSize: G.Type.meta
             }
-            // rad 2: Claudes steg eller senaste commit … läget eller datumet
+            // row 2: Claude's step or latest commit … the state or the date
             G.FadeText {
                 x: 52
                 y: 29
@@ -361,7 +361,7 @@ Rectangle {
                 id: ring
                 anchors { right: stateText.left; rightMargin: 8; verticalCenter: stateText.verticalCenter }
                 visible: ar.working || ar.reading
-                layer.enabled: true   // en Shape bryr sig inte om listans clip – som textur gör den det
+                layer.enabled: true   // a Shape ignores the list's clip – as a texture it respects it
                 layer.smooth: true
                 side: 12
                 stroke: 2
@@ -391,7 +391,7 @@ Rectangle {
         }
     }
 
-    // högerklick på en addon: Ta bort (planen removeaddon i PlanPop)
+    // right-click on an addon: Remove (the plan removeaddon in PlanPop)
     ContextMenu {
         id: rowMenu
         overlay: menu

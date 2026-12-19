@@ -1,9 +1,9 @@
-"""Val av AI: leverantör, modell och effort (sparat i state/ai.json).
+"""Choice of AI: provider, model and effort (saved in state/ai.json).
 
-Leverantörerna är en tabell: Claude Code (`claude`), ChatGPT (`codex`) och Gemini (nyckeln `gemini`, kör Antigravity CLI `agy`). Körningen per
-leverantör ligger i claude_run.py. Tomt värde = skicka ingen flagga, alltså CLI:ns egen standard. Modellistorna
-blir gamla: `custom` = användaren kan skriva ett eget modellnamn. ChatGPT:s och Geminis modeller hämtas i stället ur
-CLI:erna (`codex debug models`, `agy models`; refresh_models i en tråd), och Default visar CLI:ns förval om det går att läsa.
+The providers are a table: Claude Code (`claude`), ChatGPT (`codex`) and Gemini (the key `gemini`, runs Antigravity CLI `agy`). The run per
+provider is in claude_run.py. Empty value = send no flag, i.e. the CLI's own default. The model lists
+get old: `custom` = the user can type a model name of their own. ChatGPT's and Gemini's models are instead fetched from
+the CLIs (`codex debug models`, `agy models`; refresh_models in a thread), and Default shows the CLI's default if it can be read.
 """
 import json
 import os
@@ -16,7 +16,7 @@ from . import proc
 from .registry import STATE_DIR
 
 SETTINGS = os.path.join(STATE_DIR, "ai.json")
-# effort i Codex katalog som inte passar en chatt (ultra delegerar, persistent jobbar i upp till ett dygn)
+# efforts in Codex's catalogue that do not suit a chat (ultra delegates, persistent works for up to a day)
 CODEX_EFFORTS = ["minimal", "low", "medium", "high", "xhigh", "max"]
 TIMEOUT = 15
 
@@ -25,9 +25,9 @@ PROVIDERS = {
         "name": "Claude",
         "product": "Claude Code",
         "cli": "claude",
-        # [värde till --model, namn i menyn]
+        # [value for --model, name in the menu]
         "models": [["", "Default"], ["fable", "Fable"], ["opus", "Opus"], ["sonnet", "Sonnet"], ["haiku", "Haiku"]],
-        # [värde till --effort, namn i menyn]
+        # [value for --effort, name in the menu]
         "efforts": [["", "Default"], ["low", "Low"], ["medium", "Medium"], ["high", "High"],
                     ["xhigh", "XHigh"], ["max", "Max"]],
         "custom": True,
@@ -44,11 +44,11 @@ PROVIDERS = {
         "login": "codex login",
         "url": "https://developers.openai.com/codex/cli",
     },
-    "gemini": {   # Antigravity CLI: Googles Gemini CLI tar inte längre vanliga Google-konton (juni 2026)
+    "gemini": {   # Antigravity CLI: Google's Gemini CLI no longer accepts ordinary Google accounts (June 2026)
         "name": "Gemini",
         "product": "Antigravity CLI",
         "cli": "agy",
-        "models": [["", "Default"]],   # ur `agy models` (nivån ingår i modellnamnet, ingen egen Effort)
+        "models": [["", "Default"]],   # from `agy models` (the level is part of the model name, no separate Effort)
         "efforts": [["", "Default"]],
         "custom": True,
         "login": "agy login",
@@ -58,13 +58,13 @@ PROVIDERS = {
 DEFAULT = {"provider": "claude", "model": "", "effort": ""}
 
 
-# ── modellistorna ur CLI:ernas egna kataloger (ChatGPT: Codex katalog, Gemini: kontots modeller) ──
+# ── the model lists from the CLIs' own catalogues (ChatGPT: Codex's catalogue, Gemini: the account's models) ──
 def _codex_home():
     return os.environ.get("CODEX_HOME") or os.path.expanduser("~/.codex")
 
 
 def codex_default():
-    """(modell, effort) i Codex config.toml – det Codex kör när vi inte skickar någon flagga. "" = inget satt."""
+    """(model, effort) in Codex's config.toml – what Codex runs when we send no flag. "" = not set."""
     try:
         with open(os.path.join(_codex_home(), "config.toml"), "rb") as f:
             c = tomllib.load(f)
@@ -86,7 +86,7 @@ def _codex_parse(so):
 
 
 def _agy_parse(so):
-    """`agy models`: en rad per modell, "id<tab>namn" (första raden "Fetching available models..." hoppas över)."""
+    """`agy models`: one line per model, "id<tab>name" (the first line "Fetching available models..." is skipped)."""
     out = []
     for line in so.splitlines():
         slug, _, name = line.partition("\t")
@@ -96,10 +96,10 @@ def _agy_parse(so):
 
 
 def _codex_default_model(cat):
-    return codex_default()[0] or (cat[0]["slug"] if cat else "")   # utan config.toml: katalogens första
+    return codex_default()[0] or (cat[0]["slug"] if cat else "")   # without config.toml: the catalogue's first
 
 
-# leverantör → (kommandot, tolkningen, standardmodellen ur listan; "" = okänd, Default visas utan namn)
+# provider → (the command, the parser, the default model from the list; "" = unknown, Default shown without a name)
 CATALOGS = {
     "codex": (["codex", "debug", "models"], _codex_parse, _codex_default_model),
     "gemini": (["agy", "models"], _agy_parse, lambda cat: ""),
@@ -107,7 +107,7 @@ CATALOGS = {
 
 
 def _models_file(prov):
-    return os.path.join(STATE_DIR, f"{prov}_models.json")   # senaste listan, så den finns direkt vid start
+    return os.path.join(STATE_DIR, f"{prov}_models.json")   # the latest list, so it is there at once at start
 
 
 def _cached(prov):
@@ -120,8 +120,8 @@ def _cached(prov):
 
 
 def refresh_models(prov):
-    """Läser leverantörens modellista ur dess CLI (Codex katalog uppdateras av Codex från OpenAI; Gemini frågar Google
-    vilka modeller kontot har) och sparar den. Tar upp till TIMEOUT sekunder: körs i en tråd. True om listan ändrades."""
+    """Reads the provider's model list from its CLI (Codex's catalogue is updated by Codex from OpenAI; Gemini asks Google
+    which models the account has) and saves it. Takes up to TIMEOUT seconds: runs in a thread. True if the list changed."""
     argv, parse, _ = CATALOGS[prov]
     if not shutil.which(argv[0]):
         return False
@@ -141,8 +141,8 @@ def refresh_models(prov):
 
 
 def providers(d=None):
-    """Leverantörstabellen som fönstret ser den: för ChatGPT och Gemini modellerna ur CLI:ns lista, "Default (modell)"
-    när förvalet går att läsa, och (ChatGPT) effort-nivåerna som den valda eller förvalda modellen klarar."""
+    """The provider table as the window sees it: for ChatGPT and Gemini the models from the CLI's list, "Default (model)"
+    when the default can be read, and (ChatGPT) the effort levels the chosen or default model supports."""
     from .i18n import t  # noqa: PLC0415
     d = d or load()
     out = {k: dict(v) for k, v in PROVIDERS.items()}
@@ -176,7 +176,7 @@ def _write(d):
 
 
 def chosen():
-    """True när användaren valt AI (guiden) – eller har en ai.json från tidigare."""
+    """True when the user has chosen an AI (the guide) – or has an ai.json from before."""
     return os.path.isfile(SETTINGS)
 
 
@@ -188,8 +188,8 @@ def load():
 
 
 def connected():
-    """AI inkopplad: användarens val (standard på) och leverantörens program finns på datorn. Av = ingen chatt i
-    Koda själv (och inga AI-val i editorns högerklick)."""
+    """AI connected: the user's choice (default on) and the provider's program exists on the computer. Off = no chat in
+    Code yourself (and no AI options in the editor's right-click)."""
     d = load()
     return d.get("connected", True) is not False and bool(shutil.which(PROVIDERS[d["provider"]]["cli"]))
 
@@ -201,8 +201,8 @@ def set_connected(on):
 
 
 def save(key, value):
-    """Ändrar ett värde (provider | model | effort). Ny leverantör nollställer modell/effort. Modellen får vara
-    ett eget namn om leverantören tillåter det (custom)."""
+    """Changes a value (provider | model | effort). A new provider resets model/effort. The model may be
+    a name of its own if the provider allows it (custom)."""
     d = load()
     p = providers(d)[d["provider"]]
     value = (value or "").strip()
@@ -211,7 +211,7 @@ def save(key, value):
     elif key == "model" and (value in [m[0] for m in p["models"]] or (p.get("custom") and _model_ok(value))):
         d["model"] = value
         if d["effort"] and d["effort"] not in [e[0] for e in providers(d)[d["provider"]]["efforts"]]:
-            d["effort"] = ""   # den nya modellen klarar inte den nivån
+            d["effort"] = ""   # the new model does not support that level
     elif key == "effort" and value in [e[0] for e in p["efforts"]]:
         d["effort"] = value
     else:
@@ -225,7 +225,7 @@ def _model_ok(v):
 
 
 def cli_args(d=None):
-    """Flaggorna för den valda modellen och effort, per leverantör."""
+    """The flags for the chosen model and effort, per provider."""
     d = d or load()
     prov = d["provider"]
     args = []
@@ -240,7 +240,7 @@ def cli_args(d=None):
 
 
 def label(d=None):
-    """Kort text till chatten, t.ex. 'Claude · Opus · High'."""
+    """Short text for the chat, e.g. 'Claude · Opus · High'."""
     d = d or load()
     p = providers(d)[d["provider"]]
     names = [p["name"]]
@@ -250,18 +250,18 @@ def label(d=None):
     return " · ".join(names)
 
 
-# ── läget per leverantör: installerad, inloggad ──
+# ── the state per provider: installed, logged in ──
 def _run(args, cwd=None):
     try:
         r = subprocess.run(proc.resolve(args), capture_output=True, timeout=TIMEOUT, stdin=subprocess.DEVNULL, cwd=cwd,
-                           **proc.kwargs())   # Windows: npm-.cmd via node, UTF-8, inget konsolfönster
+                           **proc.kwargs())   # Windows: npm .cmd via node, UTF-8, no console window
         return r.returncode, r.stdout.strip(), r.stderr.strip()
     except (OSError, subprocess.TimeoutExpired) as e:
         return -1, "", str(e)
 
 
 def status(key):
-    """{"installed", "ready", "detail", "login", "url"} för en leverantör. Tar någon sekund."""
+    """{"installed", "ready", "detail", "login", "url"} for a provider. Takes a second or so."""
     p = PROVIDERS[key]
     out = {"installed": bool(shutil.which(p["cli"])), "ready": False, "detail": "", "login": p["login"],
            "url": p["url"], "name": p["name"], "product": p["product"]}

@@ -1,13 +1,13 @@
-"""API-kollen vid ny patch: vad som försvann ur WoW:s API och vilka addons som berörs (läser bara).
+"""The API check at a new patch: what disappeared from WoW's API and which addons are affected (only reads).
 
-Använder GoblinAddons egen kopia av WoW:s API (wowapi.py, state/wowapi/index.json):
-- Vid patch hämtas indexet på nytt (`wowapi.ensure(…, force=True)`). Namnen (funktioner, händelser) sparas per
-  Interface-nummer i `state/api/<N>.json`.
-- Borttaget = namn i förra numrets ögonblicksbild som inte finns nu. Varje addon grep:as efter dem.
-- Per addon (en mapp per toc-fil, inte libs/tests/…): apicalls.check på varje .lua – fel = säkra (FEL), varningar =
-  osäkra (KANSKE) – och syntaxfel (luacheck, filen laddas inte alls) som säkra.
-Resultatet sparas i `state/apicheck.json` och visas i patchrutan; Claude får bara de addons som berörs.
-Källorna uppdateras ofta en dag eller två efter patchen: inga ändringar direkt efter = "kolla igen senare".
+Uses GoblinAddon's own copy of WoW's API (wowapi.py, state/wowapi/index.json):
+- At a patch the index is fetched anew (`wowapi.ensure(…, force=True)`). The names (functions, events) are saved per
+  Interface number in `state/api/<N>.json`.
+- Removed = names in the previous number's snapshot that do not exist now. Each addon is grepped for them.
+- Per addon (one folder per toc file, not libs/tests/…): apicalls.check on each .lua – errors = certain (ERROR), warnings =
+  uncertain (MAYBE) – and syntax errors (luacheck, the file does not load at all) as certain.
+The result is saved in `state/apicheck.json` and shown in the patch box; Claude only gets the addons affected.
+The sources are often updated a day or two after the patch: no changes right after = "check again later".
 """
 import glob
 import json
@@ -22,13 +22,13 @@ from .i18n import t as tr
 SNAP_DIR = os.path.join(setup.STATE_DIR, "api")
 RESULT = os.path.join(setup.STATE_DIR, "apicheck.json")
 KEEP_SNAPS = 4
-NOT_LOADED = {"libs", "tests", "test", "spec", "tools"}   # mappar spelet inte laddar (eller andras kod)
-MAX_LISTED = 40   # så många borttagna namn sparas för visning
-MAX_FINDINGS = 20  # per addon och sort (säkra/osäkra)
+NOT_LOADED = {"libs", "tests", "test", "spec", "tools"}   # folders the game does not load (or others' code)
+MAX_LISTED = 40   # this many removed names are kept for display
+MAX_FINDINGS = 20  # per addon and kind (certain/uncertain)
 
 
 def available():
-    """Kollen kan alltid köras: indexet hämtas vid behov (egen kopia, wowapi.py)."""
+    """The check can always run: the index is fetched when needed (own copy, wowapi.py)."""
     return True
 
 
@@ -48,7 +48,7 @@ def _save(path, data):
     os.replace(tmp, path)
 
 
-# ── ögonblicksbilderna per Interface-nummer ──
+# ── the snapshots per Interface number ──
 def _snap_path(interface):
     return os.path.join(SNAP_DIR, f"{interface}.json")
 
@@ -60,7 +60,7 @@ def _snapshot(data):
 
 
 def _previous(interface):
-    """Ögonblicksbilden för det närmast lägre numret, eller (None, None)."""
+    """The snapshot for the nearest lower number, or (None, None)."""
     nums = []
     for p in glob.glob(os.path.join(SNAP_DIR, "*.json")):
         try:
@@ -84,7 +84,7 @@ def _prune():
 
 # ── addonsen ──
 def _folders(addon):
-    """En mapp per toc-fil (GoblincakesUI har två)."""
+    """One folder per toc file (GoblincakesUI has two)."""
     out = []
     for rel in addon.toc:
         d = os.path.dirname(addon.path(rel)) or addon.workdir
@@ -102,7 +102,7 @@ def _lua_files(folder):
 
 
 def _uses(folders, removed):
-    """{namn: "fil:rad"} för borttagna namn som addonens kod använder (första stället)."""
+    """{name: "file:line"} for removed names the addon's code uses (the first place)."""
     if not removed:
         return {}
     rx = re.compile(r"(?<![\w.:])(" + "|".join(re.escape(n) for n in sorted(removed, key=len, reverse=True)) + r")(?![\w])")
@@ -121,7 +121,7 @@ def _uses(folders, removed):
 
 
 def _syntax_errors(folder):
-    """[(fil, rad, text)] för filer som inte laddas alls (luacheck, bara syntaxfel)."""
+    """[(file, line, text)] for files that do not load at all (luacheck, syntax errors only)."""
     try:
         r = subprocess.run([*proc.luacheck_argv(), ".", "--no-config", "--only", "0", "--formatter", "plain", "--codes"],
                            cwd=folder, capture_output=True, timeout=120, **proc.kwargs())
@@ -136,8 +136,8 @@ def _syntax_errors(folder):
 
 
 def check_addon(addon, addons_dir):
-    """(säkra, osäkra) rader för en addon: "Mapp/fil.lua rad N: text" (mappen bara när toc-filerna är flera; på
-    fönstrets språk – går både till patchrutan och till Claude)."""
+    """(certain, uncertain) lines for an addon: "Folder/file.lua line N: text" (the folder only when there are several toc files; in
+    the window's language – goes both to the patch box and to Claude)."""
     folders = _folders(addon)
     sure, maybe = [], []
     for d in folders:
@@ -162,12 +162,12 @@ def check_addon(addon, addons_dir):
 
 
 def run(addons, interface, fetch=True, addons_dir=None):
-    """Hela kollen (tar tid: körs i en tråd). Sparar och returnerar resultatet. fetch = hämta indexet nu (patch)."""
+    """The whole check (takes time: runs in a thread). Saves and returns the result. fetch = fetch the index now (patch)."""
     res = {"interface": interface, "time": int(time.time()), "error": "", "previous": None,
            "removed": {"functions": [], "events": []}, "removed_count": 0, "added_count": 0, "addons": {}}
     r = wowapi.ensure(interface, force=fetch)
     if r not in ("", "fetched"):
-        res["error"] = r   # inget nät: kolla mot det index som finns
+        res["error"] = r   # no network: check against the index that exists
     data = wowapi.load()
     if not data:
         res["error"] = res["error"] or "no API index"
@@ -190,7 +190,7 @@ def run(addons, interface, fetch=True, addons_dir=None):
     for a in addons:
         try:
             sure, maybe = check_addon(a, addons_dir)
-        except Exception as e:  # noqa: BLE001 – en addon som inte går att läsa stoppar inte de andra
+        except Exception as e:  # noqa: BLE001 – an addon that cannot be read does not stop the others
             sure, maybe = [str(e)[:200]], []
         res["addons"][a.name] = {"uses": _uses(_folders(a), removed), "sure": sure, "maybe": maybe}
     _save(RESULT, res)
@@ -198,14 +198,14 @@ def run(addons, interface, fetch=True, addons_dir=None):
 
 
 def affected(res):
-    """Addons som berörs: använder något borttaget eller har säkra fel mot spelet."""
+    """Addons affected: use something removed or have certain errors against the game."""
     if not res:
         return []
     return [n for n, r in res.get("addons", {}).items() if r.get("uses") or r.get("sure")]
 
 
 def task_lines(res, name):
-    """Fynden för en addon som text till Claude."""
+    """The findings for an addon as text for Claude."""
     r = (res or {}).get("addons", {}).get(name) or {}
     lines = [f"- removed in this patch, used at {where}: {n}" for n, where in r.get("uses", {}).items()]
     lines += [f"- API check (sure): {x}" for x in r.get("sure", [])]

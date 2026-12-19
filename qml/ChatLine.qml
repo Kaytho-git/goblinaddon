@@ -1,5 +1,5 @@
-// En rad i chatten (och i Historik): du = ljus ruta med accentlinjen, Claude = markdown, verktyg = en svag rad,
-// info = kursiv, fel = röd, session = rubrik (bara i Historik).
+// A line in the chat (and in History): you = light box with the accent line, Claude = markdown, tool = a faint line,
+// info = italic, error = red, session = heading (only in History).
 import QtQuick
 import "Goblin" as G
 

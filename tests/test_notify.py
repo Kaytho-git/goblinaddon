@@ -1,4 +1,4 @@
-"""Notisen om ny patch: notify-send på Linux, annars Qt:s notis (QSystemTrayIcon) via backend."""
+"""The notification about a new patch: notify-send on Linux, otherwise Qt's notification (QSystemTrayIcon) via backend."""
 import types
 
 from gcpanel import backend, build
@@ -21,7 +21,7 @@ def test_linux_without_notify_send(monkeypatch):
 
 
 def test_backend_falls_back_to_qt(monkeypatch):
-    """Utan notify-send visar backend notisen med Qt i stället – och den räknas som visad."""
+    """Without notify-send backend shows the notification with Qt instead – and it counts as shown."""
     shown, saved = [], []
     monkeypatch.setattr(build, "notify", lambda *a, **kw: False)
     monkeypatch.setattr(build, "should_notify", lambda *a: True)
@@ -37,5 +37,5 @@ def test_backend_falls_back_to_qt(monkeypatch):
 
 
 def test_tray_without_qapplication_does_nothing():
-    """Utan QApplication (t.ex. i testerna) eller utan systemfält: ingen krasch, bara False."""
+    """Without QApplication (e.g. in the tests) or without a system tray: no crash, just False."""
     assert backend.Backend._tray_notify(types.SimpleNamespace(), "WoW", "patch") is False

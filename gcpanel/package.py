@@ -1,13 +1,13 @@
-"""Det spelarna får: inbäddade bibliotek, zip-filen och uppladdningen på GitHub.
+"""What the players get: embedded libraries, the zip file and the upload on GitHub.
 
-libs_missing(addon) – bibliotek som koden hämtar med LibStub("X") (eller som mixin i Ace3:s NewAddon) men som
-  addonen inte har med: ingen fil gör LibStub:NewLibrary("X"), .pkgmeta hämtar det inte (externals) och toc:n
-  beror inte på en addon som har det. Då får spelaren "Cannot find a library instance of X".
-zip_plan(addon) – en release.Plan som packar addonen som BigWigs packager gör (mappen = package-as eller
-  addonens namn, .pkgmeta:s ignore, @project-version@ ersatt) till {arbetsmappen}/zips/<namn>-<version>.zip.
-  Med git: bara filerna git har (som på CurseForge, där zippen byggs ur repot) – lokala filer följer inte med.
-  Helt i Python (zipfile), likadant på alla system. Addonens filer ändras aldrig.
-build_status(addon) – senaste körningen av release-workflown på GitHub (gh run list): körs / klar / misslyckades.
+libs_missing(addon) – libraries the code fetches with LibStub("X") (or as a mixin in Ace3's NewAddon) but that
+  the addon does not include: no file does LibStub:NewLibrary("X"), .pkgmeta does not fetch it (externals) and the toc
+  does not depend on an addon that has it. Then the player gets "Cannot find a library instance of X".
+zip_plan(addon) – a release.Plan that packs the addon the way BigWigs packager does (the folder = package-as or
+  the addon's name, .pkgmeta's ignore, @project-version@ replaced) into {work folder}/zips/<name>-<version>.zip.
+  With git: only the files git has (as on CurseForge, where the zip is built from the repo) – local files are left out.
+  Entirely in Python (zipfile), the same on every system. The addon's files are never changed.
+build_status(addon) – the latest run of the release workflow on GitHub (gh run list): running / done / failed.
 """
 import fnmatch
 import json
@@ -36,7 +36,7 @@ WORKFLOW_FILE = "release.yml"
 
 # ── biblioteken ──
 def _texts(addon, limit=4000):
-    """{rel: text} för addonens .lua-filer (också i Libs/)."""
+    """{rel: text} for the addon's .lua files (also in Libs/)."""
     out = {}
     for rel in detect.local_paths(addon.workdir, limit):
         if rel.lower().endswith(".lua"):
@@ -67,14 +67,14 @@ def _deps(addon):
 
 
 def libs_missing(addon, texts=None):
-    """Namnen på bibliotek som används men inte finns med (sorterade). Tom lista = allt finns."""
+    """The names of libraries that are used but not included (sorted). Empty list = everything is there."""
     texts = _texts(addon) if texts is None else texts
     used, defined, libstub = set(), set(), False
     for rel, text in texts.items():
-        if not detect.LIB_DIRS.search(rel):   # bara addonens egen kod (biblioteken använder varandra valfritt)
+        if not detect.LIB_DIRS.search(rel):   # only the addon's own code (the libraries use each other optionally)
             code = COMMENT_RE.sub("", text)
             for name, silent in USE_RE.findall(code):
-                if not silent:   # LibStub("X", true) = valfritt, koden klarar sig utan
+                if not silent:   # LibStub("X", true) = optional, the code manages without it
                     used.add(name)
             for args in NEWADDON_RE.findall(code):
                 used.update(MIXIN_RE.findall(args))
@@ -92,7 +92,7 @@ def libs_missing(addon, texts=None):
         low = name.lower()
         if name in defined or low in fetched:
             return True
-        # en addon i Dependencies som har biblioteket (Ace3 har AceDB-3.0, LibX-1.0 heter som sin addon)
+        # an addon in Dependencies that has the library (Ace3 has AceDB-3.0, LibX-1.0 is named like its addon)
         return any(low == d or low.startswith(d + "-") or (d == "ace3" and low.startswith("ace")) for d in deps)
     missing = sorted(n for n in used if not provided(n))
     if not libstub and "libstub" not in fetched and "libstub" not in deps and not any(
@@ -101,7 +101,7 @@ def libs_missing(addon, texts=None):
     return missing
 
 
-# ── zip-filen ──
+# ── the zip file ──
 def _ignored(rel, patterns):
     parts = rel.split("/")
     if any(p in ALWAYS_IGNORE for p in parts[:1]) or parts[-1] in (".DS_Store",):
@@ -116,7 +116,7 @@ def _ignored(rel, patterns):
 
 
 def zip_files(addon):
-    """(filerna som följer med, varifrån): git = det git har, annars allt i mappen."""
+    """(the files included, where from): git = what git has, otherwise everything in the folder."""
     has_git = os.path.exists(addon.path(".git"))
     if has_git:
         r = gitinfo.out(addon, "ls-files", "-z")
@@ -169,7 +169,7 @@ def zip_dir():
 
 
 def zip_plan(addon):
-    """Plan för zip-filen. Inget ändras här."""
+    """Plan for the zip file. Nothing changes here."""
     p = release.Plan(tr("Zip {name}", name=addon.name))
     if not os.path.isdir(addon.workdir):
         p.blockers.append(tr("the working folder is missing"))
@@ -179,7 +179,7 @@ def zip_plan(addon):
     files, source = zip_files(addon)
     files = [f for f in files if not _ignored(f, pkg.get("ignore") or []) and os.path.isfile(addon.path(f))]
     subs = sorted({t.split("/")[0] for t in addon.toc if "/" in t})
-    if subs and not any("/" not in t for t in addon.toc):   # flera addons i undermappar (UI + UI_Config)
+    if subs and not any("/" not in t for t in addon.toc):   # several addons in subfolders (UI + UI_Config)
         folder = ""
         files = [f for f in files if f.split("/")[0] in subs]
         if not files:
@@ -217,9 +217,9 @@ def zip_plan(addon):
     return p
 
 
-# ── uppladdningen på GitHub ──
+# ── the upload on GitHub ──
 def build_status(addon):
-    """{state: running|ok|failed, title, url, when} för senaste körningen av release-workflown, eller None."""
+    """{state: running|ok|failed, title, url, when} for the latest run of the release workflow, or None."""
     if not addon.release or not addon.repo:
         return None
     try:

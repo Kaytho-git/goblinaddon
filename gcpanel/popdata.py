@@ -1,5 +1,5 @@
-"""Popupernas text för Qt-fönstret: planer och diffar som färgad HTML (QML:s RichText).
-Färgerna följer GOBLINCAKES v2: text #E6ECF5, dämpad #8B98AD, grönt #4CB782, gult #E5A50A."""
+"""The popups' text for the Qt window: plans and diffs as coloured HTML (QML's RichText).
+The colours follow GOBLINCAKES v2: text #E6ECF5, muted #8B98AD, green #4CB782, yellow #E5A50A."""
 import html
 
 from .i18n import t as tr
@@ -18,7 +18,7 @@ def _wrap(rows):
 
 
 def plan_html(text, accent):
-    """release.describe(...) som färgad text: rubriken, STOPP, Obs, stegen, diffarna."""
+    """release.describe(...) as coloured text: the heading, STOP, Note, the steps, the diffs."""
     rows, section = [], ""
     lines = text.splitlines()
     for i, line in enumerate(lines):
@@ -50,7 +50,7 @@ def plan_html(text, accent):
 
 
 def recent_html(text, accent):
-    """gitinfo.recent(...) (git log -p med @@commit-rader) som färgad text."""
+    """gitinfo.recent(...) (git log -p with @@commit lines) as coloured text."""
     rows, subject_next = [], False
     lines = text.splitlines()
     if len(lines) > 6000:
@@ -78,7 +78,7 @@ def recent_html(text, accent):
 
 
 def _md_line(line, accent):
-    """En rad ur AI-rapporten (enkel markdown) → span."""
+    """A line from the AI report (simple markdown) → span."""
     s = line.rstrip()
     plain = s.replace("**", "").replace("`", "")
     if s.lstrip().startswith("#"):
@@ -90,13 +90,13 @@ def _md_line(line, accent):
 
 
 def _short(x, n=130):
-    """Ett fynd från wowapi på en rad: första meningen (AI:n får hela texten)."""
+    """A finding from wowapi on one line: the first sentence (the AI gets the whole text)."""
     x = x.split(" – ")[0].split(". ")[0]
     return x if len(x) <= n else x[:n - 1] + "…"
 
 
 def api_html(check, report, running, report_running, step, accent, ai_name, interface):
-    """Patchrutans övre del: API-kollen (apicheck.py) och AI-rapporten (patchreport.py)."""
+    """The patch box's upper part: the API check (apicheck.py) and the AI report (patchreport.py)."""
     rows = [_span(tr("What changed in the patch"), TEXT, bold=True)]
     if running:
         rows.append(_span(tr("Fetching the game's API and checking the addons …"), DIM))

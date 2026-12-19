@@ -1,7 +1,7 @@
-"""Nycklar som inte får följa med: Push och Spara version stoppar om en fil som skulle committas ser ut som en
-nyckel (namnet, t.ex. .env eller en .pem) eller innehåller en (GitHub-, CurseForge-, OpenAI-, Anthropic-, Google-
-token, privat nyckel …). En addon laddas ner av spelarna – en nyckel i den är aldrig rätt, och på GitHub går
-den inte att ta bort ur historiken i efterhand. Visar aldrig själva nyckeln, bara fil och rad.
+"""Keys that must not go along: Push and Save version stop if a file that would be committed looks like a
+key (the name, e.g. .env or a .pem) or contains one (GitHub, CurseForge, OpenAI, Anthropic, Google
+token, private key …). An addon is downloaded by the players – a key in it is never right, and on GitHub it
+cannot be removed from the history afterwards. Never shows the key itself, only file and line.
 """
 import os
 import re
@@ -28,7 +28,7 @@ PATTERNS = [
 
 
 def _files(workdir, rel):
-    """Filen, eller filerna i en ny mapp (git visar en ny mapp som en rad)."""
+    """The file, or the files in a new folder (git shows a new folder as one line)."""
     path = os.path.join(workdir, rel)
     if os.path.isdir(path):
         for root, dirs, names in os.walk(path):
@@ -41,7 +41,7 @@ def _files(workdir, rel):
 
 
 def scan(workdir, rels):
-    """[(fil, vad)] för filer som ser ut som eller innehåller en nyckel. Nyckeln själv tas aldrig med."""
+    """[(file, what)] for files that look like or contain a key. The key itself is never included."""
     found = []
     for rel in rels:
         for name, path in _files(workdir, rel):
@@ -55,7 +55,7 @@ def scan(workdir, rels):
                     data = f.read()
             except OSError:
                 continue
-            if b"\0" in data[:8192]:   # binärfil (bild, ljud)
+            if b"\0" in data[:8192]:   # binary file (image, sound)
                 continue
             text = data.decode("utf-8", "replace")
             for what, rx in PATTERNS:

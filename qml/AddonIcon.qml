@@ -1,4 +1,4 @@
-// Addonens egen ikon (backend.icons, ur toc:ns IconTexture), eller två bokstäver i accentens ton när den saknas.
+// The addon's own icon (backend.icons, from the toc's IconTexture), or two letters in the accent's tone when it is missing.
 import QtQuick
 import "Goblin" as G
 

@@ -1,4 +1,4 @@
-"""toc.py: spelets build och toc-filernas Interface/Version."""
+"""toc.py: the game's build and the toc files' Interface/Version."""
 from gcpanel import toc
 
 TOC = "## Interface: 110105, 110200\n## Title: Test\n## Version: 1.2.3\n\nTest.lua\n"
@@ -29,7 +29,7 @@ def test_parse():
 def test_bump_interface_adds_last():
     new = toc.bump_interface(TOC, 110207)
     assert toc.parse_interfaces(new) == [110105, 110200, 110207]
-    assert new.endswith("Test.lua\n")   # resten orört
+    assert new.endswith("Test.lua\n")   # the rest untouched
 
 
 def test_bump_interface_already_there():

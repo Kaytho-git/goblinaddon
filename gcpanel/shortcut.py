@@ -1,11 +1,11 @@
-"""Menyposten: GoblinAddon i programmenyn, skapad av programmet själv med sökvägarna där det faktiskt ligger
-(förut en .desktop-fil i repot med en hårdkodad sökväg till en viss dator).
+"""The menu entry: GoblinAddon in the program menu, created by the program itself with the paths where it actually is
+(formerly a .desktop file in the repo with a hard-coded path to one particular computer).
 
-- Linux: ~/.local/share/applications/goblinaddon.desktop – både färdigbyggt och från källkoden.
-  Filnamnet = app.setDesktopFileName("goblinaddon"), så fönstret hör ihop med posten (ikon i aktivitetsfältet).
-- Windows (färdigbyggt): GoblinAddon.lnk i Start-menyn (%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs).
-- Mac: inget – GoblinAddon.app dras till Program, som alla Mac-program.
-Skrivs bara när den saknas eller pekar fel (programmet har flyttats), i en tråd vid start. Inte i testläget.
+- Linux: ~/.local/share/applications/goblinaddon.desktop – both prebuilt and from source.
+  The file name = app.setDesktopFileName("goblinaddon"), so the window belongs with the entry (icon in the taskbar).
+- Windows (prebuilt): GoblinAddon.lnk in the Start menu (%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs).
+- Mac: nothing – GoblinAddon.app is dragged to Applications, like every Mac program.
+Written only when it is missing or points wrong (the program has moved), in a thread at start. Not in test mode.
 """
 import os
 import subprocess
@@ -24,14 +24,14 @@ def _frozen():
 
 
 def command():
-    """(argv, arbetsmapp) som startar just det här programmet."""
+    """(argv, work folder) that start exactly this program."""
     if _frozen():
         return [sys.executable], os.path.dirname(sys.executable)
     return [sys.executable, os.path.join(HERE, "goblinaddon.py")], HERE
 
 
 def _quote(arg):
-    """Desktop Entry-specen: citattecken runt argument, \\ " ` $ escapas."""
+    """The Desktop Entry spec: quotes around arguments, \\ " ` $ escaped."""
     for ch in ("\\", '"', "`", "$"):
         arg = arg.replace(ch, "\\" + ch)
     return f'"{arg}"'
@@ -69,7 +69,7 @@ def _ps_str(s):
 
 
 def ensure():
-    """Skapar/rättar menyposten. Returnerar sökvägen som skrevs, eller None (redan rätt, Mac, testläget …)."""
+    """Creates/corrects the menu entry. Returns the path written, or None (already right, Mac, test mode …)."""
     if setup.TEST_DIR:
         return None
     if sys.platform.startswith("linux"):
@@ -89,7 +89,7 @@ def ensure():
         return path
     if sys.platform == "win32" and _frozen():
         path = windows_path()
-        marker = os.path.join(setup.STATE_DIR, "shortcut.txt")   # vilket program genvägen pekar på
+        marker = os.path.join(setup.STATE_DIR, "shortcut.txt")   # which program the shortcut points to
         try:
             with open(marker, encoding="utf-8") as f:
                 if f.read() == sys.executable and os.path.isfile(path):
@@ -112,7 +112,7 @@ def ensure():
 
 
 def ensure_quietly():
-    """För tråden vid start: ett fel här får aldrig stoppa programmet."""
+    """For the thread at start: an error here must never stop the program."""
     try:
         return ensure()
     except (OSError, subprocess.SubprocessError):

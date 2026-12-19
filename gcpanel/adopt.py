@@ -1,15 +1,15 @@
-"""Lägg till en addon du redan har: en mapp i spelets AddOns som inte finns i listan blir en post i registret,
-som en release.Plan (visas före OK, gör sedan exakt det).
+"""Add an addon you already have: a folder in the game's AddOns that is not in the list becomes an entry in the registry,
+as a release.Plan (shown before OK, then does exactly that).
 
-candidates() läser bara: mapparna i AddOns som inte är med, de som ser ut att vara användarens egna först (git,
-eller Author som användaren). plan() läser addonen med detect.py (var versionen står, changelog, taggstil,
-release-workflow, .pkgmeta) och:
-  - har mappen git: den används som den är (inga filer committas; ändringar ligger kvar till Push),
-  - annars: git i arbetsmappen (som Ny addon, --separate-git-dir) och en första commit av allt i mappen –
-    efter nyckelkollen (keyguard), så att inga nycklar hamnar i git,
-  - med GitHub och ingen remote: ett privat repo och push,
-  - sist posten i registret, bara om addons.json inte ändrats sedan planen räknades ut.
-Filerna i addonen ändras aldrig.
+candidates() only reads: the folders in AddOns that are not included, those that look like the user's own first (git,
+or Author as the user). plan() reads the addon with detect.py (where the version is, changelog, tag style,
+release workflow, .pkgmeta) and:
+  - if the folder has git: it is used as it is (no files are committed; changes stay until Push),
+  - otherwise: git in the work folder (like New addon, --separate-git-dir) and a first commit of everything in the folder –
+    after the key check (keyguard), so that no keys end up in git,
+  - with GitHub and no remote: a private repo and push,
+  - last the entry in the registry, only if addons.json has not changed since the plan was computed.
+The files in the addon are never changed.
 """
 import json
 import os
@@ -20,7 +20,7 @@ import subprocess
 from . import detect, gitinfo, keyguard, newaddon, proc, registry, release, setup, toc
 from .i18n import t as tr
 
-GITHUB_MAX = 100 * 1024 * 1024        # GitHub tar inte emot större filer
+GITHUB_MAX = 100 * 1024 * 1024        # GitHub does not accept larger files
 DOWNLOADED = re.compile(r"^##\s*X-(Curse-Project-ID|Wago-ID|WoWI-ID)\s*:", re.M | re.I)
 
 
@@ -39,13 +39,13 @@ def _git_out(path, *args):
 
 
 def github_repo(path):
-    """owner/namn ur mappens git-remote origin (GitHub), med stora och små bokstäver som de står, eller ""."""
+    """owner/name from the folder's git remote origin (GitHub), with upper and lower case as they stand, or ""."""
     m = re.search(r"github\.com[:/]([^/\s]+/[^/\s]+?)(?:\.git)?/?$", _git_out(path, "config", "--get", "remote.origin.url"))
     return m.group(1) if m else ""
 
 
 def _toc_files(folder):
-    """Toc-filerna i mappens rot som hör till den (samma namn som mappen, ev. med _Mainline/-Classic …)."""
+    """The toc files in the folder's root that belong to it (same name as the folder, possibly with _Mainline/-Classic …)."""
     name = os.path.basename(folder)
     try:
         files = os.listdir(folder)
@@ -60,8 +60,8 @@ def _toc_field(text, key):
 
 
 def _registered(reg):
-    """Mapparna som redan hör till en addon i listan: namnen och de verkliga sökvägarna till addonens mapp och
-    alla mappar med en toc i den (moduler som Modules/X länkas in i AddOns var för sig)."""
+    """The folders that already belong to an addon in the list: the names and the real paths to the addon's folder and
+    all folders with a toc in it (modules like Modules/X are linked into AddOns separately)."""
     out = set()
     for a in reg.addons:
         out.add(a.name.lower())
@@ -84,7 +84,7 @@ def _deps(text):
 
 
 def candidates(reg):
-    """[{folder, title, author, git, repo, own, downloaded}] – mapparna i AddOns som inte är med. Läser bara."""
+    """[{folder, title, author, git, repo, own, downloaded}] – the folders in AddOns that are not included. Only reads."""
     base = reg.addons_dir
     if not base or not os.path.isdir(base):
         return []
@@ -110,15 +110,15 @@ def candidates(reg):
         out.append({"folder": name, "title": _toc_field(text, "Title") or name, "author": author,
                     "git": has_git, "repo": github_repo(path) if has_git else "",
                     "own": has_git or mine, "downloaded": bool(DOWNLOADED.search(text)), "deps": _deps(text)})
-    # moduler (BigWigs_Core, LittleWigs_Legion …) följer med sin huvudaddon och blir inga egna rader – utom när
-    # någon annan skrivit dem (ett eget tillägg till någon annans addon)
+    # modules (BigWigs_Core, LittleWigs_Legion …) go with their main addon and get no rows of their own – except when
+    # someone else wrote them (an add-on of one's own to someone else's addon)
     by_name = {c["folder"].lower(): c for c in out}
     keep = []
     for c in out:
         low = c["folder"].lower()
         parent = next((by_name[x] for x in by_name if x != low and re.match(re.escape(x) + r"[_-]", low)), None)
         if parent is None and any(re.match(re.escape(d) + r"[_-]", low) for d in c.pop("deps")):
-            parent = {"author": c["author"]}   # huvudaddonen finns inte i listan (t.ex. redan med)
+            parent = {"author": c["author"]}   # the main addon is not in the list (e.g. already included)
         else:
             c.pop("deps", None)
         if parent is not None and (not c["author"] or (parent.get("author") or "").lower() == c["author"].lower()):
@@ -134,7 +134,7 @@ def _repo_exists(repo):
 
 
 def step_registry(entry, expected):
-    """Sist: posten i registret – bara om addons.json inte ändrats sedan planen räknades ut."""
+    """Last: the entry in the registry – only if addons.json has not changed since the plan was computed."""
     def run():
         with open(registry.REGISTRY, encoding="utf-8") as f:
             now = f.read()
@@ -145,7 +145,7 @@ def step_registry(entry, expected):
 
 
 def plan(reg, folder):
-    """(Plan, Addon). Inget ändras här."""
+    """(Plan, Addon). Nothing changes here."""
     folder = (folder or "").strip()
     path = os.path.join(reg.addons_dir or "", folder)
     gh = setup.use_github()
@@ -199,7 +199,7 @@ def plan(reg, folder):
                 p.blockers.append(tr("{repo} already exists on GitHub – fetch it with \"Fetch my addons from GitHub\" instead.", repo=new_repo))  # noqa: E501
 
     commit_all = not has_commit
-    if commit_all:   # första commiten tar med allt i mappen: inga nycklar, inga för stora filer
+    if commit_all:   # the first commit includes everything in the folder: no keys, no files that are too large
         rels = [x for x in sorted(os.listdir(path)) if x != ".git"]
         for name, what in keyguard.scan(path, rels):
             p.blockers.append(tr("{file} looks like a key or password ({what}) – it is not committed. Keys never belong in an addon: players download its files, and on GitHub it cannot be taken back. Move it out of the addon's folder, or add it to .gitignore.", file=name, what=what))  # noqa: E501
@@ -256,7 +256,7 @@ def plan(reg, folder):
 
     d = {"name": folder, **found}
     p.notes += _found_notes(d)
-    # ett tillägg till någon annans addon: toc:n beror på en installerad addon som någon annan skrivit
+    # an add-on to someone else's addon: the toc depends on an installed addon written by someone else
     toc_text = toc.read(os.path.join(path, tocs[0]))
     own_author = _toc_field(toc_text, "Author").lower()
     base = ""
@@ -282,13 +282,13 @@ def plan(reg, folder):
         entry["builds_on"] = base
     with open(registry.REGISTRY, encoding="utf-8") as f:
         reg_text = f.read()
-    json.loads(newaddon._insert_entry(reg_text, entry))   # går den att skriva?
+    json.loads(newaddon._insert_entry(reg_text, entry))   # is it writable?
     p.commands.append((tr("addons.json: {name} is added to the list", name=folder), step_registry(entry, reg_text)))
     return p, a
 
 
 def _found_notes(d):
-    from .importer import found_notes   # noqa: PLC0415 (importer importerar inte adopt)
+    from .importer import found_notes   # noqa: PLC0415 (importer does not import adopt)
     out = found_notes(d)
     if d.get("release"):
         out.append(tr("{name} has a release workflow – Release uploads to CurseForge.", name=d["name"]))

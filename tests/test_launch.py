@@ -1,5 +1,5 @@
-"""ai.py, setup.py och importer.py startar CLI:erna (claude, codex, gh) via proc – samma väg som chatten, så att de
-fungerar på Windows (npm-.cmd via node, UTF-8, inget konsolfönster). Låtsasprogram i PATH, inga riktiga konton."""
+"""ai.py, setup.py and importer.py start the CLIs (claude, codex, gh) via proc – the same route as the chat, so that they
+work on Windows (npm .cmd via node, UTF-8, no console window). Fake programs in PATH, no real accounts."""
 import os
 import stat
 import subprocess
@@ -35,7 +35,7 @@ def fake_clis(tmp_path, monkeypatch):
         exe.chmod(exe.stat().st_mode | stat.S_IEXEC)
     monkeypatch.setenv("PATH", f"{bin_dir}{os.pathsep}{os.environ['PATH']}")
     monkeypatch.setenv("LANG", "C")
-    # importer kör gh med gitinfo.ENV (miljön kopierad vid start) – samma PATH där
+    # importer runs gh with gitinfo.ENV (the environment copied at start) – the same PATH there
     monkeypatch.setitem(importer.gitinfo.ENV, "PATH", os.environ["PATH"])
 
 
@@ -69,7 +69,7 @@ def test_missing_program_is_not_a_crash(tmp_path, monkeypatch):
     lambda: importer._gh("api", "user"),
 ], ids=["ai", "setup", "importer"])
 def test_windows_goes_through_proc(call, monkeypatch):
-    """Låtsas-Windows: programmet slås upp av proc.resolve och körs med UTF-8 utan konsolfönster."""
+    """Fake Windows: the program is looked up by proc.resolve and run with UTF-8 without a console window."""
     monkeypatch.setattr(proc.sys, "platform", "win32")
     monkeypatch.setattr(proc, "resolve", lambda argv: ["C:\\node.exe", "C:\\cli.js", *argv[1:]])
     seen = {}

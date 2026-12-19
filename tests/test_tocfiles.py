@@ -1,4 +1,4 @@
-"""tocfiles.py: fliken Filer – vad toc/XML laddar, vad som saknas och vad som aldrig laddas."""
+"""tocfiles.py: the Files tab – what toc/XML loads, what is missing and what is never loaded."""
 from conftest import write
 from gcpanel import registry, tocfiles
 
@@ -24,5 +24,5 @@ def test_files(tmp_path):
     assert {"Core.lua", "UI.xml", "UI.lua", "Retail.lua", "Missing.lua"} <= set(paths)
     assert paths["Missing.lua"]["missing"] and not paths["Core.lua"]["missing"]
     assert r["missing"] >= 1
-    assert [u["path"] for u in r["unlisted"]] == ["Old.lua"]   # bara i en kommentar → laddas aldrig
+    assert [u["path"] for u in r["unlisted"]] == ["Old.lua"]   # only in a comment → never loaded
     assert r["libsHidden"] >= 1

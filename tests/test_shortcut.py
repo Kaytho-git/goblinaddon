@@ -1,4 +1,4 @@
-"""Menyposten (gcpanel/shortcut.py): skapad av programmet med sökvägarna där det ligger – ingen hårdkodad dator."""
+"""The menu entry (gcpanel/shortcut.py): created by the program with the paths where it is – no hard-coded computer."""
 import os
 
 import pytest
@@ -8,7 +8,7 @@ from gcpanel import setup, shortcut
 
 @pytest.fixture
 def linux(monkeypatch, tmp_path):
-    monkeypatch.setattr(setup, "TEST_DIR", None)   # testläget skriver annars ingen menypost
+    monkeypatch.setattr(setup, "TEST_DIR", None)   # test mode otherwise writes no menu entry
     monkeypatch.setattr(shortcut.sys, "platform", "linux")
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path))
     return tmp_path / "applications" / "goblinaddon.desktop"
@@ -20,10 +20,10 @@ def test_source_entry_points_at_this_checkout(linux):
     script = os.path.join(shortcut.HERE, "goblinaddon.py")
     assert f'Exec="{shortcut.sys.executable}" "{script}"' in text
     assert f"Path={shortcut.HERE}\n" in text and f"Icon={shortcut.ICON}\n" in text
-    # inga andra sökvägar än den här utcheckningen (som själv kan ligga under /run/media)
+    # no paths other than this checkout (which may itself be under /run/media)
     assert "StartupWMClass=goblinaddon" in text and "/run/media" not in text.replace(shortcut.HERE, "")
     assert os.access(linux, os.X_OK)
-    assert shortcut.ensure() is None   # redan rätt → skrivs inte igen
+    assert shortcut.ensure() is None   # already right → not written again
 
 
 def test_frozen_entry_points_at_program(linux, monkeypatch):
@@ -36,7 +36,7 @@ def test_frozen_entry_points_at_program(linux, monkeypatch):
 
 def test_moved_program_fixes_entry_and_replaces_dead_link(linux, tmp_path):
     linux.parent.mkdir(parents=True)
-    os.symlink(tmp_path / "gone.desktop", linux)    # gammal länk till repots borttagna .desktop-fil
+    os.symlink(tmp_path / "gone.desktop", linux)    # old link to the repo's removed .desktop file
     assert shortcut.ensure() == str(linux)
     assert not linux.is_symlink() and "Exec=" in linux.read_text()
     linux.write_text(linux.read_text().replace(shortcut.HERE, "/old/place"))
@@ -72,5 +72,5 @@ def test_windows_start_menu(monkeypatch, tmp_path):
     assert shortcut.ensure() == str(tmp_path / "GoblinAddon.lnk")
     script = calls[0][-1]
     assert calls[0][0] == "powershell" and "CreateShortcut" in script
-    assert r"$s.TargetPath = 'C:\Apps\It''s\GoblinAddon.exe'" in script   # ' dubblas i PowerShell
-    assert shortcut.ensure() is None and len(calls) == 1                    # redan rätt
+    assert r"$s.TargetPath = 'C:\Apps\It''s\GoblinAddon.exe'" in script   # ' doubled in PowerShell
+    assert shortcut.ensure() is None and len(calls) == 1                    # already right

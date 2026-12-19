@@ -1,19 +1,19 @@
-// Push, Släpp till CurseForge, Ny addon, toc-planerna (Lägg till i toc / Ta bort ur toc, från fliken Filer) och Ny fil
-// (filen + ev. raden i toc; öppnas i editorn när den skapats):
-// formuläret överst, förhandsvisningen av planen under, och knappen som
-// kör exakt den visade planen (release.Plan: räknas ut → describe() visas → execute()). Ändras något i formuläret
-// måste planen visas igen innan den kan köras.
+// Push, Release to CurseForge, New addon, the toc plans (Add to toc / Remove from toc, from the Files tab) and New file
+// (the file + possibly the line in the toc; opened in the editor once created):
+// the form at the top, the preview of the plan below, and the button that
+// runs exactly the plan shown (release.Plan: computed → describe() shown → execute()). If something changes in the form
+// the plan must be shown again before it can run.
 import QtQuick
 import "Goblin" as G
 
 Pop {
     id: pp
     property string kind                 // push | release | newaddon | tocadd | tocremove | newfile
-    property string file                 // tocadd/tocremove: filen (relativt addonens mapp); newfile: föreslagen mapp
-    property bool addToc: true           // newfile: lägg in filen i toc-filen
-    property bool addTocSet: false       // newfile: användaren har själv bockat i/ur (annars efter filändelsen)
-    property int tocIdx: 0               // tocadd: vald toc-fil i info.tocs
-    property var after: null             // tocadd: radindex att lägga raden efter, -1 = först, null = sist
+    property string file                 // tocadd/tocremove: the file (relative to the addon's folder); newfile: suggested folder
+    property bool addToc: true           // newfile: add the file to the toc file
+    property bool addTocSet: false       // newfile: the user has ticked/unticked it themselves (otherwise by the file extension)
+    property int tocIdx: 0               // tocadd: chosen toc file in info.tocs
+    property var after: null             // tocadd: row index to put the line after, -1 = first, null = last
     property string name
     property var info: ({})
     property int token: 0
@@ -24,13 +24,13 @@ Pop {
     property string part: "patch"
     property bool slugAuto: true
     property bool suggesting: false
-    property var folders: null           // adopt: adopt.candidates() (null = läses)
-    property string pick: ""             // adopt: vald mapp
-    property bool showAll: false         // adopt: också addons som andra skrivit
-    property var bases: []               // newaddon: installerade addons att bygga på (backend.baseScan)
-    property string base: ""             // newaddon: vald addon att bygga på ("" = egen addon)
+    property var folders: null           // adopt: adopt.candidates() (null = being read)
+    property string pick: ""             // adopt: chosen folder
+    property bool showAll: false         // adopt: also addons written by others
+    property var bases: []               // newaddon: installed addons to build on (backend.baseScan)
+    property string base: ""             // newaddon: chosen addon to build on ("" = own addon)
     signal openAddon(string name)
-    signal openFile(string name, string path)   // newfile: den skapade filen → editorn
+    signal openFile(string name, string path)   // newfile: the created file → the editor
 
     readonly property bool local: kind === "push" && !!info.local
     readonly property bool tocForm: kind === "tocadd" || (kind === "newfile" && addToc)
@@ -142,7 +142,7 @@ Pop {
         if (kind === "tocremove")
             return { "file": file };
         if (kind === "replace")
-            return JSON.parse(file || "{}");   // fillistans sökning
+            return JSON.parse(file || "{}");   // the file list's search
         if (kind === "removeaddon")
             return { "deleteFiles": delBox.checked };
         if (kind === "rollback")
@@ -176,11 +176,11 @@ Pop {
             statusColor = "#E5A50A";
         }
     }
-    // newfile: sökvägen som den sparas (som tocedit.clean_rel)
+    // newfile: the path as it is saved (like tocedit.clean_rel)
     function newPath() {
         return fileField.text.trim().split(/[\\/]/).filter(x => x !== "" && x !== ".").join("/");
     }
-    // newfile: namnet ändrat – toc efter filändelsen (om inte valt själv), toc-listan läses om
+    // newfile: the name changed – toc by the file extension (unless chosen by hand), the toc list is reread
     function fileEdited() {
         stale();
         if (!addTocSet)
@@ -190,7 +190,7 @@ Pop {
     Timer {
         id: tocTimer
         interval: 250
-        // bara när det finns ett filnamn (inte "UI/" medan man skriver mappen)
+        // only when there is a file name (not "UI/" while typing the folder)
         onTriggered: if (pp.kind === "newfile")
             pp.info = pp.newPath() && !/[\\/]\s*$/.test(fileField.text) ? JSON.parse(backend.tocAddInfo(pp.name, pp.newPath())) : ({})
     }
@@ -225,10 +225,10 @@ Pop {
             pp.statusColor = d.ok ? "#4CB782" : accent.errorBright;
             backend.planFinished(data);
             if (d.ok && pp.kind === "release")
-                backend.watchBuild(d.name);   // uppladdningen på GitHub syns i läget tills den är klar
+                backend.watchBuild(d.name);   // the upload on GitHub shows in the state until it is done
             if (d.ok && (pp.kind === "newaddon" || pp.kind === "adopt"))
                 pp.openAddon(d.name);
-            if (d.ok && pp.kind === "newfile") {   // filen finns: rakt in i editorn
+            if (d.ok && pp.kind === "newfile") {   // the file exists: straight into the editor
                 const path = pp.newPath();
                 pp.close();
                 pp.openFile(pp.name, path);
@@ -327,7 +327,7 @@ Pop {
             }
         }
 
-        // ── Släpp ──
+        // ── Release ──
         Column {
             visible: pp.kind === "release"
             width: parent.width
@@ -405,7 +405,7 @@ Pop {
             }
         }
 
-        // ── Ny fil: sökvägen och om den ska in i toc ──
+        // ── New file: the path and whether it goes into the toc ──
         Column {
             visible: pp.kind === "newfile"
             width: parent.width
@@ -417,7 +417,7 @@ Pop {
                 onEdited: pp.fileEdited()
                 onAccepted: pp.makePlan()
             }
-            Item {   // hela raden är klickbar (rutan visar bara läget)
+            Item {   // the whole row is clickable (the box only shows the state)
                 width: tocRow.width
                 height: tocRow.height
                 Row {
@@ -445,7 +445,7 @@ Pop {
             }
         }
 
-        // ── Lägg till i toc: vilken toc-fil och var i laddordningen (klick = planen visas direkt) ──
+        // ── Add to toc: which toc file and where in the load order (click = the plan shows at once) ──
         Column {
             visible: pp.tocForm && !!pp.tocInfo
             width: parent.width
@@ -485,7 +485,7 @@ Pop {
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     G.FastWheel { flick: orderList }
-                    // först, sedan filraderna; den nya raden visas där den hamnar
+                    // first, then the file lines; the new line shows where it ends up
                     readonly property var lastIndex: pp.tocInfo && pp.tocInfo.entries.length ? pp.tocInfo.entries[pp.tocInfo.entries.length - 1].index : null
                     readonly property var chosen: pp.after === null ? lastIndex : pp.after
                     model: pp.tocInfo ? [{ "index": -1, "text": qsTr("(first)") }].concat(pp.tocInfo.entries) : []
@@ -514,7 +514,7 @@ Pop {
                                 onClicked: { pp.after = od.modelData.index; pp.makePlan(); }
                             }
                         }
-                        // den nya raden, där den hamnar
+                        // the new line, where it ends up
                         Rectangle {
                             visible: od.here
                             width: parent.width
@@ -586,7 +586,7 @@ Pop {
             }
         }
 
-        // ── Ta bort addon ──
+        // ── Remove addon ──
         Row {
             visible: pp.kind === "removeaddon"
             spacing: 10
@@ -622,7 +622,7 @@ Pop {
             }
         }
 
-        // ── Ny addon | Lägg till en du redan har (adopt.py) ──
+        // ── New addon | Add one you already have (adopt.py) ──
         Row {
             visible: pp.kind === "newaddon" || pp.kind === "adopt"
             spacing: 6
@@ -706,7 +706,7 @@ Pop {
             }
         }
 
-        // ── Ny addon ──
+        // ── New addon ──
         Grid {
             visible: pp.kind === "newaddon"
             columns: 2
@@ -744,7 +744,7 @@ Pop {
                 }
             }
         }
-        // ── Bygger på … (basedon.py): ett tillägg till någon annans addon ──
+        // ── Builds on … (basedon.py): an add-on to someone else's addon ──
         Column {
             id: baseBox
             visible: pp.kind === "newaddon" && (hits.length > 0 || pp.base !== "")

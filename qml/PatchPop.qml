@@ -1,6 +1,6 @@
-// Uppdatera till patch: överst vad som ändrats (API-kollen, apicheck.py, och AI-rapporten om man bett om den),
-// sedan toc-numret i alla addons (skript, förhandsvisat) och, om valt, AI:n som rättar de addons som berörs,
-// en i taget (svaret i addonens chatt; får inte tagga, committa eller pusha). Öppnas också från notisen.
+// Update to patch: at the top what has changed (the API check, apicheck.py, and the AI report if asked for),
+// then the toc number in all addons (script, previewed) and, if chosen, the AI fixing the addons affected,
+// one at a time (the answer in the addon's chat; may not tag, commit or push). Also opened from the notification.
 import QtQuick
 import "Goblin" as G
 
@@ -28,7 +28,7 @@ Pop {
         anchors { top: parent.top; left: parent.left; right: parent.right; bottom: apiRow.top; bottomMargin: 12 }
         html: pat.info.html || ""
     }
-    // API-kollen och AI-rapporten (api.available: kollen kan alltid köras)
+    // the API check and the AI report (api.available: the check can always run)
     Row {
         id: apiRow
         anchors { bottom: aiRow.top; bottomMargin: 14 }

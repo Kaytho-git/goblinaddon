@@ -1,5 +1,5 @@
-// Inställningar: programmet, språket, editorn (gcpanel/editor.py) och accentfärgen (gcpanel/look.py → state/settings.json).:
-// färgrutor (klassfärgerna, Shaman som standard). Gäller direkt. (Stil och glas togs bort dec 2026.)
+// Settings: the program, the language, the editor (gcpanel/editor.py) and the accent colour (gcpanel/look.py → state/settings.json):
+// colour swatches (the class colours, Shaman by default). Applies at once. (Style and glass were removed Dec 2026.)
 import QtQuick
 import QtQuick.Dialogs
 import "Goblin" as G
@@ -16,7 +16,7 @@ Pop {
     sub: qsTr("The program, the language, the editor and the look. Everything but the program changes at once.")
     boxW: 760
     boxH: 640
-    property string pendingEditor: ""   // programmet som valts med "Lägg till egen …", väntar på Lägg till/Avbryt
+    property string pendingEditor: ""   // the program chosen with "Add your own …", waiting for Add/Cancel
     property string editorError: ""
     function chosenEditor(id) { const e = JSON.parse(backend.editorChoice).chosen; return !!e && e.id === id; }
     function reload() { c = JSON.parse(backend.lookChoice); setupS = JSON.parse(backend.setupState); }
@@ -75,7 +75,7 @@ Pop {
             width: flick.width
             spacing: 26
 
-            // ── Programmet (setup.py): visas här, ändras i guiden ──
+            // ── The program (setup.py): shown here, changed in the guide ──
             Column {
                 width: parent.width
                 spacing: 8
@@ -113,7 +113,7 @@ Pop {
                 }
             }
 
-            // ── Språk (gcpanel/i18n.py) ──
+            // ── Language (gcpanel/i18n.py) ──
             Column {
                 width: parent.width
                 spacing: 10
@@ -121,7 +121,7 @@ Pop {
                 LangPicker {}
             }
 
-            // ── Editorn ("Öppna i …" i fliken Filer, gcpanel/editor.py) ──
+            // ── The editor ("Open in …" in the Files tab, gcpanel/editor.py) ──
             Column {
                 width: parent.width
                 spacing: 10
@@ -159,7 +159,7 @@ Pop {
                         onClicked: backend.removeEditor(edCol.chosen.id)
                     }
                 }
-                // en egen editor kan bara öppna filen – säg det innan den läggs till
+                // a custom editor can only open the file – say so before it is added
                 Column {
                     visible: !!set.pendingEditor
                     width: parent.width
@@ -190,7 +190,7 @@ Pop {
                 }
             }
 
-            // ── GoblinAddon själv: versionen och uppdateringen (gcpanel/update.py) ──
+            // ── GoblinAddon itself: the version and the update (gcpanel/update.py) ──
             Column {
                 id: updCol
                 readonly property var u: JSON.parse(backend.updateInfo)
@@ -218,14 +218,14 @@ Pop {
                         text: qsTr("Check for updates")
                         onClicked: backend.checkUpdate()
                     }
-                    Btn {   // GitHub-mallen med version och system ifyllda (update.report_url)
+                    Btn {   // the GitHub template with version and system filled in (update.report_url)
                         text: qsTr("Report a problem …")
                         onClicked: backend.reportProblem(updCol.u.current || "")
                     }
                 }
             }
 
-            // ── lupa saknas (bara från källkoden, proc.lupa_hint): kommandot som installerar det ──
+            // ── lupa missing (only from source, proc.lupa_hint): the command that installs it ──
             Column {
                 id: luaCol
                 readonly property var hint: JSON.parse(backend.luaHint)
@@ -255,7 +255,7 @@ Pop {
                 }
             }
 
-            // ── WoW:s API i editorn (gcpanel/wowapi.py): när det hämtades, Hämta nu ──
+            // ── WoW's API in the editor (gcpanel/wowapi.py): when it was fetched, Fetch now ──
             Column {
                 width: parent.width
                 spacing: 10
@@ -276,7 +276,7 @@ Pop {
                 }
             }
 
-            // ── Färg ──
+            // ── Colour ──
             Column {
                 width: parent.width
                 spacing: 12

@@ -1,8 +1,8 @@
-"""Sök (och ersätt) i addonens alla filer (dec 2026) – fillistans sökfält i editorn.
+"""Search (and replace) in all the addon's files (Dec 2026) – the file list's search field in the editor.
 
-find() läser bara. replace_plan() är en release.Plan: ändringarna visas som diff före, inget committas.
-Söker i textfilerna i addonens mapp (inte .git, inte libs och andras kod – som tocfiles.NOT_OWN); filerna som de
-står på disk (det som är osparat i editorn är inte med).
+find() only reads. replace_plan() is a release.Plan: the changes are shown as a diff first, nothing is committed.
+Searches the text files in the addon's folder (not .git, not libs and others' code – like tocfiles.NOT_OWN); the files as they
+stand on disk (what is unsaved in the editor is not included).
 """
 import os
 import re
@@ -13,11 +13,11 @@ from .release import Plan
 NOT_OWN = {"libs", "lib", "libraries", "tests", "test", "spec", "tools", "docs"}
 MAX_BYTES = 1024 * 1024
 MAX_HITS = 1000
-MAX_LINE = 160   # så mycket av raden som visas runt träffen
+MAX_LINE = 160   # this much of the line is shown around the hit
 
 
 def pattern(query, case=False, regex=False, word=False):
-    """Det kompilerade mönstret, eller ett felmeddelande (str) när det inte går."""
+    """The compiled pattern, or an error message (str) when it does not work."""
     if not query:
         return tr("Write what to search for.")
     src = query if regex else re.escape(query)
@@ -38,7 +38,7 @@ def _files(workdir):
 
 
 def _text(path):
-    """Filens text (utf-8, radslut som de står), eller None för binära/stora filer."""
+    """The file's text (utf-8, line endings as they stand), or None for binary/large files."""
     try:
         if os.path.getsize(path) > MAX_BYTES:
             return None
@@ -55,7 +55,7 @@ def _text(path):
 
 
 def _snippet(line, spans):
-    """(text, spans) – raden förkortad runt den första träffen, utan mellanslagen först; spans = träffarna i texten."""
+    """(text, spans) – the line shortened around the first hit, without leading spaces; spans = the hits in the text."""
     lead = len(line) - len(line.lstrip())
     a = max(lead, spans[0][0] - 40)
     b = min(len(line), max(spans[0][1], a + MAX_LINE))
@@ -65,8 +65,8 @@ def _snippet(line, spans):
 
 
 def find(addon, query, case=False, regex=False, word=False):
-    """{files: [{file, hits: [{line, col, text, spans}]}], total, more, error}. En rad per rad med träff;
-    col = den första träffens kolumn (1-baserad); spans = [[start, slut]] i text (det som visas); total = träffarna."""
+    """{files: [{file, hits: [{line, col, text, spans}]}], total, more, error}. One row per line with a hit;
+    col = the first hit's column (1-based); spans = [[start, end]] in text (what is shown); total = the hits."""
     pat = pattern(query, case, regex, word)
     if isinstance(pat, str):
         return {"files": [], "total": 0, "more": False, "error": pat}
@@ -77,7 +77,7 @@ def find(addon, query, case=False, regex=False, word=False):
             continue
         hits = []
         for n, line in enumerate(text.splitlines(), 1):
-            spans = [(m.start(), m.end()) for m in pat.finditer(line) if m.end() > m.start()]   # tomma (^) säger inget
+            spans = [(m.start(), m.end()) for m in pat.finditer(line) if m.end() > m.start()]   # empty ones (^) say nothing
             if not spans:
                 continue
             snip, shown = _snippet(line, spans)
@@ -93,7 +93,7 @@ def find(addon, query, case=False, regex=False, word=False):
 
 
 def replace_plan(addon, query, repl, case=False, regex=False, word=False):
-    """Plan: ersätt alla träffar i addonens filer. Med regex får ersättningen \\1 osv. (Pythons regler)."""
+    """Plan: replace all hits in the addon's files. With regex the replacement gets \\1 etc. (Python's rules)."""
     p = Plan(tr("Replace in {name}", name=addon.name))
     pat = pattern(query, case, regex, word)
     if isinstance(pat, str):

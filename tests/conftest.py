@@ -1,6 +1,6 @@
-"""Testerna körs alltid som en ren installation (GOBLINADDON_TEST) i en tillfällig mapp: egen state,
-egen arbetsmapp, tomma inloggningar och en påhittad WoW-mapp. Dina riktiga addons rörs aldrig.
-Kör: python3 -m pytest tests/"""
+"""The tests always run as a clean installation (GOBLINADDON_TEST) in a temporary folder: own state,
+own work folder, empty logins and a made-up WoW folder. Your real addons are never touched.
+Run: python3 -m pytest tests/"""
 import atexit
 import os
 import shutil
@@ -8,15 +8,15 @@ import subprocess
 import sys
 import tempfile
 
-# måste sättas innan gcpanel importeras (setup.py läser miljön vid import)
+# must be set before gcpanel is imported (setup.py reads the environment at import)
 TEST_ROOT = tempfile.mkdtemp(prefix="goblinaddon-pytest-")
 atexit.register(shutil.rmtree, TEST_ROOT, ignore_errors=True)
 open(os.path.join(TEST_ROOT, ".goblinaddon-test"), "w").close()
 os.environ["GOBLINADDON_TEST"] = TEST_ROOT
 for k in ("LC_ALL", "LC_MESSAGES"):
     os.environ.pop(k, None)
-os.environ["LANG"] = "C"   # engelska texter i planerna
-# git utan användarens egna inställningar (namn, hooks, signering)
+os.environ["LANG"] = "C"   # English texts in the plans
+# git without the user's own settings (name, hooks, signing)
 os.environ["GIT_CONFIG_GLOBAL"] = os.path.join(TEST_ROOT, "gitconfig")
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 with open(os.environ["GIT_CONFIG_GLOBAL"], "w") as f:
@@ -47,7 +47,7 @@ def wow_root():
 
 @pytest.fixture(scope="session")
 def workspace(wow_root):
-    """Guiden klar utan GitHub: arbetsmapp + tomt register, som för en ny användare."""
+    """Guide finished without GitHub: work folder + empty registry, as for a new user."""
     from gcpanel import registry, setup
     setup.finish(wow_root, setup.default_workspace(), github=False)
     registry.configure()

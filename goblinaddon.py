@@ -1,43 +1,43 @@
 #!/usr/bin/env python3
-"""GoblinAddon i Qt/QML (GOBLINCAKES v2-utseende). Starta: ./goblinaddon.py
+"""GoblinAddon in Qt/QML (GOBLINCAKES v2 look). Start: ./goblinaddon.py
 
-Provbild utan skärm: GOBLINADDON_SHOT=/sökväg.png [GOBLINADDON_SHOT_MS=6000] [GOBLINADDON_PAGE=addon:DadJoke]
-[GOBLINADDON_FILE=<fil i addonen> = läsvyn]
+Test shot without a screen: GOBLINADDON_SHOT=/path.png [GOBLINADDON_SHOT_MS=6000] [GOBLINADDON_PAGE=addon:DadJoke]
+[GOBLINADDON_FILE=<file in the addon> = the read view]
 QT_QPA_PLATFORM=offscreen ./goblinaddon.py
 """
 import os
 import sys
 
-if __name__ == "__main__" and sys.argv[1:2] == ["--luacheck"]:   # färdigbyggt program: luacheck som följer med
-    from gcpanel import luacheck_run   # (proc.luacheck_argv) – före Qt, så att den startar snabbt
+if __name__ == "__main__" and sys.argv[1:2] == ["--luacheck"]:   # prebuilt program: the bundled luacheck
+    from gcpanel import luacheck_run   # (proc.luacheck_argv) – before Qt, so that it starts quickly
     luacheck_run.run(sys.argv[2:])
 
 from gcpanel import proc  # noqa: E402
 
-proc.fix_frozen_env()   # färdigbyggt: PATH (Mac) och LD_LIBRARY_PATH (Linux) för git/claude/gh – före gcpanel-importerna
+proc.fix_frozen_env()   # prebuilt: PATH (Mac) and LD_LIBRARY_PATH (Linux) for git/claude/gh – before the gcpanel imports
 
 from pathlib import Path
 
 from PySide6.QtCore import Q_ARG, QCoreApplication, QMetaObject, Qt, QTimer, QUrl
 from PySide6.QtGui import QFontDatabase, QIcon
-from PySide6.QtWebEngineQuick import QtWebEngineQuick   # läsvyn/editorn (editor/index.html, Monaco)
+from PySide6.QtWebEngineQuick import QtWebEngineQuick   # the read view/editor (editor/index.html, Monaco)
 from PySide6.QtQml import QQmlApplicationEngine
-from PySide6.QtWidgets import QApplication   # QApplication (inte QGuiApplication): notisen i systemfältet
-from PySide6.QtQuick import QQuickWindow  # noqa: F401 – gör att fönstret blir en QQuickWindow (grabWindow i provbilden)
+from PySide6.QtWidgets import QApplication   # QApplication (not QGuiApplication): the notification in the system tray
+from PySide6.QtQuick import QQuickWindow  # noqa: F401 – makes the window a QQuickWindow (grabWindow in the test shot)
 
 from gcpanel import backend as be
 from gcpanel import i18n, look
 
 HERE = Path(__file__).resolve().parent
 ICON = HERE / "icons" / "goblinaddon.png"
-FONTS = HERE / "fonts"   # IBM Plex Sans/Mono + Chakra Petch (OFL) följer med: samma utseende på alla system
+FONTS = HERE / "fonts"   # IBM Plex Sans/Mono + Chakra Petch (OFL) are bundled: the same look on every system
 
 
 def main():
-    # WebEngine måste förberedas före QApplication; själva webbprocessen startar först när en fil öppnas
+    # WebEngine must be prepared before QApplication; the web process itself starts only when a file is opened
     QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     QtWebEngineQuick.initialize()
-    app = QApplication(sys.argv)   # Windows/Mac: QSystemTrayIcon (build.notify) kräver QApplication
+    app = QApplication(sys.argv)   # Windows/Mac: QSystemTrayIcon (build.notify) requires QApplication
     app.setApplicationName("GoblinAddon")
     app.setDesktopFileName("goblinaddon")
     app.setWindowIcon(QIcon(str(ICON)))
@@ -54,28 +54,28 @@ def main():
     ctx.setContextProperty("appIconUrl", QUrl.fromLocalFile(str(ICON)))
     ctx.setContextProperty("editorUrl", QUrl.fromLocalFile(str(HERE / "editor" / "index.html")))
     backend.look_check = look.install(engine)
-    if os.environ.get("GOBLINADDON_LANG"):   # provbild på ett visst språk (sparas inte)
+    if os.environ.get("GOBLINADDON_LANG"):   # test shot in a given language (not saved)
         i18n._set(os.environ["GOBLINADDON_LANG"])
     engine.load(QUrl.fromLocalFile(str(HERE / "qml" / "Main.qml")))
     if not engine.rootObjects():
         return 1
     win = engine.rootObjects()[0]
     backend.win = win
-    demo = os.environ.get("GOBLINADDON_DEMO_CHAT")   # provbild: senaste sessionen ur historiken, skriver inget
+    demo = os.environ.get("GOBLINADDON_DEMO_CHAT")   # test shot: the latest session from the history, writes nothing
     if demo:
         from gcpanel import chatlog
         h = chatlog.history(demo)
         backend._chats[demo] = max(h, key=lambda x: len(x["lines"]))["lines"] if h else []
         backend._open.add(demo)
         backend.chatChanged.emit()
-    if os.environ.get("GOBLINADDON_DEMO_LIVE"):   # provbild: Claude arbetar + patchkoll pågår (bara i minnet)
+    if os.environ.get("GOBLINADDON_DEMO_LIVE"):   # test shot: Claude working + patch check running (only in memory)
         import time
         backend._runs["KeystoneDisplay"] = None
         backend._activity["KeystoneDisplay"] = {"since": time.time() * 1000 - 83000, "last": "Edit KeystoneDisplay.lua"}
         backend._patch_total, backend._queue = 9, list(backend.reg.addons)[:5]
         backend._patch_line = "Patchkoll: KeystoneDisplay (5 kvar efter den)"
         backend._fetched = time.time() * 1000 - 4 * 60000
-        # och att två addons behöver något (DadJoke osläppt, IDidWhatWhen ej pushad) – bara i det som visas
+        # and two addons needing something (DadJoke unreleased, IDidWhatWhen not pushed) – only in what is shown
         from gcpanel import backend as bmod
         real = bmod.status_dict
         def fake(addon, st, real=real):
@@ -90,20 +90,20 @@ def main():
             sig.emit()
     if os.environ.get("GOBLINADDON_PAGE"):
         win.setProperty("page", os.environ["GOBLINADDON_PAGE"])
-    if os.environ.get("GOBLINADDON_FILE"):     # provbild: fliken Filer med en fil öppen i läsvyn
+    if os.environ.get("GOBLINADDON_FILE"):     # test shot: the Files tab with a file open in the read view
         QTimer.singleShot(1500, lambda: QMetaObject.invokeMethod(
             win, "action", Q_ARG("QVariant", "file:" + os.environ["GOBLINADDON_FILE"])))
-    if os.environ.get("GOBLINADDON_ACTION"):   # provbild: öppna en popup (visar bara, kör inget)
+    if os.environ.get("GOBLINADDON_ACTION"):   # test shot: open a popup (only shows, runs nothing)
         QTimer.singleShot(1500, lambda: QMetaObject.invokeMethod(
             win, "action", Q_ARG("QVariant", os.environ["GOBLINADDON_ACTION"])))
     backend.load_icons()
-    # Som det gamla fönstret: hämta från GitHub vid start (inte i en provbild)
+    # Like the old window: fetch from GitHub at start (not in a test shot)
     backend.refresh(not os.environ.get("GOBLINADDON_SHOT"))
-    if not os.environ.get("GOBLINADDON_SHOT"):   # menyposten (Linux/Windows) – skapas eller rättas i bakgrunden
+    if not os.environ.get("GOBLINADDON_SHOT"):   # the menu entry (Linux/Windows) – created or corrected in the background
         import threading
         from gcpanel import shortcut
         threading.Thread(target=shortcut.ensure_quietly, daemon=True).start()
-        backend.start_update_checks()   # finns en ny version av GoblinAddon på GitHub? (update.py)
+        backend.start_update_checks()   # is there a new version of GoblinAddon on GitHub? (update.py)
 
     shot = os.environ.get("GOBLINADDON_SHOT")
     if shot:
@@ -112,7 +112,7 @@ def main():
             app.quit()
         QTimer.singleShot(int(os.environ.get("GOBLINADDON_SHOT_MS", "6000")), grab)
     ret = app.exec()
-    del engine   # QML först, sedan backend – annars varnar bindningarna om "backend of null" vid stängning
+    del engine   # QML first, then backend – otherwise the bindings warn about "backend of null" on close
     return ret
 
 

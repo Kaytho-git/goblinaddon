@@ -1,28 +1,28 @@
 <!DOCTYPE html>
-<!-- Editorn (Monaco, editor/monaco) i en WebEngineView (qml/EditorView.qml). QML anropar med runJavaScript:
-     gaShow({path, text, lang, original, line, readOnly}) – original = filen i senaste commit → diffvy inuti filen (den
-     nya sidan går att redigera); samma path igen = markör och rullning ligger kvar. gaValue() = texten, gaSaveText() =
-     texten att spara (mellanslag sist bort på ändrade rader), gaSaved() =
-     det som står nu är sparat. Tillbaka till QML via konsolen: "GA:save" (Ctrl+S), "GA:dirty:1|0", "GA:lint" (texten
-     behöver kontrolleras: när filen visas och en stund efter att man slutat skriva → QML hämtar gaLintData() och
-     svarar med gaMarks(lista, version)), "GA:marks:<fel>:<varningar>". gaNextProblem() = till nästa fel (som F8).
-     WoW:s API (gcpanel/wowapi.py editor_json): gaApi(data, texter) en gång → förslag (C_X., obj:, globala namn,
-     händelser i RegisterEvent("…"), ramtyper i CreateFrame("…")), hovring och parameterhjälp i Lua-filer.
-     AI i editorn: högerklick → Förklara / Låt AI rätta felet på raden (bara när ett fel finns där) / Fråga AI …
-     → "GA:ai:{kind, from, to, code, problems}" (markeringen, annars raden). Texterna: gaAiLabels({…}) från QML.
-     Addonens egen kod (gcpanel/symbols.py): gaSymbols(data) efter varje kontroll → förslag, hovring, parameterhjälp
-     och Ctrl+klick (F12) till där det står; i en annan fil → "GA:goto:{path, line}" (QML öppnar den), gaReveal(rad).
-     gaFind() = sökrutan (Ctrl+F). Ctrl+Shift+F → "GA:findall:<markering>" (sök i alla filer, fillistan). Inget nät: allt laddas från editor/monaco. -->
+<!-- The editor (Monaco, editor/monaco) in a WebEngineView (qml/EditorView.qml). QML calls with runJavaScript:
+     gaShow({path, text, lang, original, line, readOnly}) – original = the file in the latest commit → diff view inside the file (the
+     new side can be edited); the same path again = cursor and scroll stay. gaValue() = the text, gaSaveText() =
+     the text to save (trailing spaces removed on changed lines), gaSaved() =
+     what stands now is saved. Back to QML via the console: "GA:save" (Ctrl+S), "GA:dirty:1|0", "GA:lint" (the text
+     needs checking: when the file is shown and a moment after typing stops → QML fetches gaLintData() and
+     answers with gaMarks(list, version)), "GA:marks:<errors>:<warnings>". gaNextProblem() = to the next error (like F8).
+     WoW's API (gcpanel/wowapi.py editor_json): gaApi(data, texts) once → suggestions (C_X., obj:, global names,
+     events in RegisterEvent("…"), frame types in CreateFrame("…")), hover and parameter help in Lua files.
+     AI in the editor: right-click → Explain / Let AI fix the error on the line (only when there is an error there) / Ask AI …
+     → "GA:ai:{kind, from, to, code, problems}" (the selection, otherwise the line). The texts: gaAiLabels({…}) from QML.
+     The addon's own code (gcpanel/symbols.py): gaSymbols(data) after each check → suggestions, hover, parameter help
+     and Ctrl+click (F12) to where it is defined; in another file → "GA:goto:{path, line}" (QML opens it), gaReveal(line).
+     gaFind() = the search box (Ctrl+F). Ctrl+Shift+F → "GA:findall:<selection>" (search all files, the file list). No network: everything loads from editor/monaco. -->
 <html>
 <head>
 <meta charset="utf-8">
 <style>
-  /* typsnittet följer med programmet (fonts/, goblinaddon.py) – inte bara det som råkar vara installerat */
+  /* the font ships with the program (fonts/, goblinaddon.py) – not only whatever happens to be installed */
   @font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url("../fonts/IBMPlexMono-Regular.ttf"); }
   @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-style: italic; src: url("../fonts/IBMPlexMono-Italic.ttf"); }
   @font-face { font-family: "IBM Plex Mono"; font-weight: 700; src: url("../fonts/IBMPlexMono-Bold.ttf"); }
   html, body, #box { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0A0D13; }
-  /* den infogade diffvyn: originalets editor syns bara som en smal remsa till vänster (radnumren är avstängda) */
+  /* the inline diff view: the original's editor shows only as a narrow strip on the left (line numbers are off) */
   .monaco-diff-editor .editor.original { opacity: 0; pointer-events: none; }
 </style>
 </head>
@@ -33,10 +33,10 @@
 <script>
 var gaReady = false, gaPending = null, gaEditor = null, gaDiff = null, gaPath = "", gaSavedId = 0, gaDirty = false;
 var gaLintTimer = null;
-var gaBase = {};   // raderna som de stod när filen öppnades/sparades (mellanslag sist tas bara bort på andra rader)
+var gaBase = {};   // the lines as they stood when the file was opened/saved (trailing spaces are only removed on other lines)
 
 require(["vs/editor/editor.main"], function () {
-  // toc: ## Fält: värde, # kommentar, filrader
+  // toc: ## Field: value, # comment, file lines
   monaco.languages.register({ id: "toc" });
   monaco.languages.setMonarchTokensProvider("toc", { tokenizer: { root: [
     [/^##\s*[^:]+:/, "keyword"], [/^#.*$/, "comment"], [/\[[^\]]*\]/, "type"], [/.+/, "string"] ] } });
@@ -104,7 +104,7 @@ function gaClear() {
   }
 }
 
-// den editor man skriver i (i diffvyn den nya sidan)
+// the editor being typed in (in the diff view the new side)
 function gaCode() { return gaDiff ? gaDiff.getModifiedEditor() : gaEditor; }
 
 function gaSetDirty(v) {
@@ -115,14 +115,14 @@ function gaSetDirty(v) {
 
 function gaWire(ed) {
   var model = ed.getModel();
-  gaSavedId = model.getAlternativeVersionId();   // ångra tillbaka till det sparade = inte ändrad
+  gaSavedId = model.getAlternativeVersionId();   // undo back to the saved state = not changed
   gaSetDirty(false);
   model.onDidChangeContent(function () {
     gaSetDirty(model.getAlternativeVersionId() !== gaSavedId);
     gaLintSoon(700);
   });
   ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function () { console.log("GA:save"); });
-  // sök i alla filer: markeringen (en rad), annars inget – QML lägger den i fillistans sökfält
+  // search all files: the selection (one line), otherwise nothing – QML puts it in the file list's search field
   ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, function () {
     var sel = ed.getModel().getValueInRange(ed.getSelection());
     console.log("GA:findall:" + (sel.indexOf("\n") < 0 ? sel : ""));
@@ -130,20 +130,20 @@ function gaWire(ed) {
   gaAiWire(ed);
 }
 
-// ── AI i editorn (högerklick) ──
-var AI_L = null;   // texterna (med AI:ns namn) från QML; null = inga menyval än
+// ── AI in the editor (right-click) ──
+var AI_L = null;   // the texts (with the AI's name) from QML; null = no menu items yet
 
 function gaAiLabels(labels) {
   AI_L = labels;
   var ed = gaCode();
-  if (ed) gaAiWire(ed);   // nya texter (annat språk/annan AI): menyvalen läggs till på nytt
+  if (ed) gaAiWire(ed);   // new texts (other language/other AI): the menu items are added anew
 }
 
-// raderna det gäller: markeringen, annars raden markören står på
+// the lines concerned: the selection, otherwise the line the cursor is on
 function gaAiRange(ed) {
   var sel = ed.getSelection(), model = ed.getModel();
   var from = sel.startLineNumber, to = sel.endLineNumber;
-  if (!sel.isEmpty() && sel.endColumn === 1 && to > from) to--;   // markering t.o.m. radslutet
+  if (!sel.isEmpty() && sel.endColumn === 1 && to > from) to--;   // selection up to and including the line end
   var code = sel.isEmpty() ? model.getLineContent(from)
            : model.getValueInRange(new monaco.Range(from, 1, to, model.getLineMaxColumn(to)));
   var problems = monaco.editor.getModelMarkers({ resource: model.uri }).filter(function (m) {
@@ -177,7 +177,7 @@ function gaAiWire(ed) {
                                   contextMenuOrder: 3, run: function () { gaAiSend(ed, "ask"); } }));
 }
 
-// d = {path, text, lang, original (sträng eller null), line, readOnly}
+// d = {path, text, lang, original (string or null), line, readOnly}
 function gaShow(d) {
   if (!gaReady) { gaPending = d; return; }
   gaPending = null;
@@ -185,17 +185,17 @@ function gaShow(d) {
   var hadFocus = keep && gaCode().hasTextFocus();
   gaClear();
   gaPath = d.path || "";
-  if (!keep) SYM_NAMES = {};   // en annan fil: dess namn kommer med nästa gaSymbols
+  if (!keep) SYM_NAMES = {};   // another file: its name comes with the next gaSymbols
   var box = document.getElementById("box");
   var opts = Object.assign({}, OPTIONS, { readOnly: !!d.readOnly });
   if (d.original !== null && d.original !== undefined) {
     gaDiff = monaco.editor.createDiffEditor(box, Object.assign(opts, {
       renderSideBySide: false, originalEditable: false, renderOverviewRuler: true,
       hideUnchangedRegions: { enabled: false }, renderIndicators: true, renderMarginRevertIcon: false,
-      ignoreTrimWhitespace: false }));   // en rad som bara skiljer på mellanslag syns också
+      ignoreTrimWhitespace: false }));   // a line that differs only in whitespace shows too
     gaDiff.setModel({ original: monaco.editor.createModel(d.original, d.lang),
                       modified: monaco.editor.createModel(d.text, d.lang) });
-    // bara en kolumn radnummer (filen nu): originalets marginal är den vänstra kolumnen i den infogade diffvyn
+    // only one column of line numbers (the file now): the original's margin is the left column in the inline diff view
     gaDiff.getOriginalEditor().updateOptions({ lineNumbers: "off", folding: false, lineDecorationsWidth: 0 });
   } else {
     gaEditor = monaco.editor.create(box, Object.assign(opts, { value: d.text, language: d.lang }));
@@ -203,7 +203,7 @@ function gaShow(d) {
   var ed = gaCode();
   gaWire(ed);
   gaSetBase(d.text);
-  if (!keep) console.log("GA:marks:0:0");   // samma fil igen (efter sparning): antalet står kvar tills svaret kommer
+  if (!keep) console.log("GA:marks:0:0");   // the same file again (after saving): the count stays until the answer comes
   gaLintSoon(0);
   if (keep) {
     ed.restoreViewState(keep);
@@ -220,9 +220,9 @@ function gaSetBase(text) {
   text.split(/\r?\n/).forEach(function (l) { gaBase[l] = true; });
 }
 
-// texten att spara: mellanslag/tabbar sist tas bort på rader man själv ändrat (rader som inte stod så när filen
-// öppnades/sparades) – resten av filen rörs inte. Som en vanlig ändring (Ctrl+Z ångrar). Inte i Markdown (två
-// mellanslag sist = radbrytning).
+// the text to save: trailing spaces/tabs are removed on lines you changed yourself (lines that did not look like that when the file
+// was opened/saved) – the rest of the file is not touched. As an ordinary edit (Ctrl+Z undoes). Not in Markdown (two
+// trailing spaces = line break).
 function gaSaveText() {
   var ed = gaCode();
   if (!ed) return null;
@@ -244,7 +244,7 @@ function gaSaveText() {
   return model.getValue();
 }
 
-// det som står nu är sparat (efter GA:save → QML sparade det)
+// what stands now is saved (after GA:save → QML saved it)
 function gaSaved() {
   var ed = gaCode();
   if (!ed) return;
@@ -253,7 +253,7 @@ function gaSaved() {
   gaSetDirty(false);
 }
 
-// felen på raderna (luacheck, BugSack)
+// the errors on the lines (luacheck, BugSack)
 function gaLintSoon(ms) {
   if (gaLintTimer) clearTimeout(gaLintTimer);
   gaLintTimer = setTimeout(function () { gaLintTimer = null; console.log("GA:lint"); }, ms || 0);
@@ -261,7 +261,7 @@ function gaLintSoon(ms) {
 
 function gaLintData() { var ed = gaCode(); return ed ? { text: ed.getModel().getValue(), v: ed.getModel().getVersionId() } : null; }
 
-// list = [{line, col, endCol (0 = radens slut), severity, code, message, source}]; svar på en äldre text släpps
+// list = [{line, col, endCol (0 = end of line), severity, code, message, source}]; answers to an older text are dropped
 function gaMarks(list, version) {
   var ed = gaCode();
   if (!ed) return;
@@ -288,7 +288,7 @@ function gaNextProblem() {
   ed.trigger("goblin", "editor.action.marker.next", null);
 }
 
-// ── WoW:s API (gaApi) ──
+// ── WoW's API (gaApi) ──
 var API = null, L = {}, API_ITEMS = null;
 
 function gaApi(data, labels) {
@@ -297,11 +297,11 @@ function gaApi(data, labels) {
   API_ITEMS = null;
 }
 
-function apiSig(name, f) {   // f = [argument, returvärden, text]
+function apiSig(name, f) {   // f = [arguments, return values, text]
   return name + "(" + f[0].join(", ") + ")" + (f[1].length ? " → " + f[1].join(", ") : "");
 }
 
-function apiIndex() {   // byggs en gång: förslagen utan range, C_X → funktioner, metod → ramtyper
+function apiIndex() {   // built once: the suggestions without range, C_X → functions, method → frame types
   if (API_ITEMS || !API) return API_ITEMS;
   var K = monaco.languages.CompletionItemKind, glob = [], ns = {}, nsNames = {}, methods = {}, owners = {};
   API.g.forEach(function (n) {
@@ -323,7 +323,7 @@ function apiIndex() {   // byggs en gång: förslagen utan range, C_X → funkti
   Object.keys(nsNames).forEach(function (space) {
     glob.push({ label: space, kind: K.Module, insertText: space, detail: (L.functions || "%1 functions").replace("%1", nsNames[space]) });
   });
-  // ramtypernas metoder med det de ärver
+  // the frame types' methods with what they inherit
   function all(w, seen) {
     if (seen[w] || !API.w[w]) return [];
     seen[w] = true;
@@ -342,7 +342,7 @@ function apiIndex() {   // byggs en gång: förslagen utan range, C_X → funkti
   });
   var events = Object.keys(API.e).map(function (e) {
     var v = API.e[e];
-    return { label: e, kind: K.Event, insertText: e,   // värdena i detaljrutan: en lång rad klipper namnet
+    return { label: e, kind: K.Event, insertText: e,   // the values in the detail box: a long line clips the name
              documentation: v && v[0].length ? (L.event || "Event. The handler gets: %1").replace("%1", v[0].join(", ")) : "" };
   });
   var frames = API.ft.map(function (w) { return { label: w, kind: K.Class, insertText: w }; });
@@ -352,7 +352,7 @@ function apiIndex() {   // byggs en gång: förslagen utan range, C_X → funkti
 
 function withRange(list, range) { return list.map(function (it) { return Object.assign({ range: range }, it); }); }
 
-// i en sträng eller kommentar (ungefär: räknar citattecken på raden före markören)
+// in a string or comment (roughly: counts quotes on the line before the cursor)
 function apiInString(before) {
   var q = null;
   for (var i = 0; i < before.length; i++) {
@@ -364,7 +364,7 @@ function apiInString(before) {
   return q ? "string" : "";
 }
 
-function apiWords(model, skip) {   // namnen i filen (egna variabler och funktioner) – annars syns bara API:t
+function apiWords(model, skip) {   // the names in the file (own variables and functions) – otherwise only the API shows
   var seen = {}, out = [], K = monaco.languages.CompletionItemKind;
   (model.getValue().match(/[A-Za-z_][A-Za-z0-9_]*/g) || []).forEach(function (w) {
     if (w.length > 2 && !seen[w] && w !== skip) { seen[w] = true; out.push({ label: w, kind: K.Text, insertText: w, sortText: "~~" + w }); }
@@ -390,7 +390,7 @@ function apiComplete(model, position) {
     return { suggestions: [] };
   }
   var head = before.slice(0, word.startColumn - 1);
-  var mine = symItems(model, position.lineNumber, head);   // addonens egna funktioner och fält
+  var mine = symItems(model, position.lineNumber, head);   // the addon's own functions and fields
   var taken = {};
   mine.forEach(function (it) { taken[it.label] = true; });
   var own = apiWords(model, word.word).filter(function (it) { return !taken[it.label]; });
@@ -426,8 +426,8 @@ function apiHover(model, position) {
     if (on.length) out.push({ value: (L.methodOn || "Method on: %1").replace("%1", on.slice(0, 12).join(", ") + (on.length > 12 ? " …" : "")) });
     return { range: range, contents: out };
   }
-  if (/\.$/.test(head) && !m) return null;   // fält i en egen tabell
-  if (API.e[name] !== undefined && /^[A-Z0-9_]+$/.test(name)) {   // händelse
+  if (/\.$/.test(head) && !m) return null;   // field in an own table
+  if (API.e[name] !== undefined && /^[A-Z0-9_]+$/.test(name)) {   // event
     var e = API.e[name];
     out.push(md(name));
     out.push({ value: e && e[0].length ? (L.event || "Event. The handler gets: %1").replace("%1", "`" + e[0].join("`, `") + "`")
@@ -461,7 +461,7 @@ function apiHover(model, position) {
   return null;
 }
 
-// anropet markören står i: namnet före den öppna parentesen och vilket argument (kommatecken på nivå 0)
+// the call the cursor is in: the name before the open parenthesis and which argument (commas at level 0)
 function apiCall(model, position) {
   var start = Math.max(1, position.lineNumber - 8);
   var text = model.getValueInRange({ startLineNumber: start, startColumn: 1,
@@ -503,7 +503,7 @@ function apiRegister() {
                                                           provideCompletionItems: apiComplete });
   monaco.languages.registerHoverProvider("lua", { provideHover: apiHover });
   monaco.languages.registerDefinitionProvider("lua", { provideDefinition: symDefinition });
-  // Ctrl+klick på något i en annan fil: QML öppnar filen på raden
+  // Ctrl+click on something in another file: QML opens the file at the line
   monaco.editor.registerEditorOpener({ openCodeEditor: function (source, resource, where) {
     if (resource.scheme !== "goblin") return false;
     var line = where ? (where.startLineNumber || where.lineNumber || 1) : 1;
@@ -515,10 +515,10 @@ function apiRegister() {
                                                           provideSignatureHelp: apiSignature });
 }
 
-// ── Addonens egen kod (gcpanel/symbols.py → gaSymbols) ──
-// symbol = [art, bas, skiljetecken, namn, parametrar, rad, kolumn, text, fil]; art f/v (hela addonen), lf/lv (filen);
-// bas "" = globalt, "@ns" = tabellen spelet ger varje fil (local addonName, ns = ...), som heter olika i olika filer.
-var SYM = null, SYM_BY = {}, SYM_NAMES = {};   // SYM_NAMES = namnen överst i filen {namn: bas} (ns, db = ns.db, AceAddon)
+// ── The addon's own code (gcpanel/symbols.py → gaSymbols) ──
+// symbol = [kind, base, separator, name, parameters, line, column, text, file]; kind f/v (whole addon), lf/lv (the file);
+// base "" = global, "@ns" = the table the game gives each file (local addonName, ns = ...), named differently in different files.
+var SYM = null, SYM_BY = {}, SYM_NAMES = {};   // SYM_NAMES = the names at the top of the file {name: base} (ns, db = ns.db, AceAddon)
 var NS_RE = /(C_\w+|string|math|table|bit|coroutine|os|debug)\.$/;
 
 function gaSymbols(d) {
@@ -528,10 +528,10 @@ function gaSymbols(d) {
   if (SYM) SYM.s.forEach(function (s) { (SYM_BY[s[1]] = SYM_BY[s[1]] || []).push(s); });
 }
 
-// den bas man skrivit ("ns.Config", "self", "Addon") → nyckeln i SYM_BY
+// the base typed ("ns.Config", "self", "Addon") → the key in SYM_BY
 function symBase(path, model, lineNumber) {
   var parts = path.split(".");
-  if (parts[0] === "self" && model) {   // self i function X:Y() = X
+  if (parts[0] === "self" && model) {   // self in function X:Y() = X
     for (var n = lineNumber; n >= 1; n--) {
       var m = /^\s*function\s+([A-Za-z_][\w.]*):\w+\s*\(/.exec(model.getLineContent(n));
       if (m) { parts[0] = m[1]; return symBase(parts.join("."), null, 0); }
@@ -542,7 +542,7 @@ function symBase(path, model, lineNumber) {
   return parts.join(".");
 }
 
-// basen som den heter i filen: det lokala namn som står för den (längsta), annars ns / AceAddon-namnet / modulen
+// the base as it is named in the file: the local name that stands for it (longest), otherwise ns / the AceAddon name / the module
 function symShowBase(b) {
   var best = "", key = "";
   Object.keys(SYM_NAMES).forEach(function (k) {
@@ -551,7 +551,7 @@ function symShowBase(b) {
   });
   if (key) return key + b.slice(best.length);
   var hash = b.indexOf("#");
-  if (hash >= 0) return b.slice(hash + 1);   // modulen (NewModule/GetModule)
+  if (hash >= 0) return b.slice(hash + 1);   // the module (NewModule/GetModule)
   if (b.indexOf("@ns") === 0) return "ns" + b.slice(3);
   if (b.indexOf("@ace:*") === 0) return "addon" + b.slice(6);
   if (b.indexOf("@ace:") === 0) return b.slice(5);
@@ -567,7 +567,7 @@ function symSig(s) {
 
 function symWhere(s) { return (L.definedAt || "%1, line %2").replace("%1", s[8]).replace("%2", s[5]); }
 
-// förslagen: medlemmarna i det som står före . eller :, annars de globala namnen och filens lokala
+// the suggestions: the members of what stands before . or :, otherwise the global names and the file's locals
 function symItems(model, lineNumber, head) {
   if (!SYM) return [];
   var K = monaco.languages.CompletionItemKind, list;
@@ -578,7 +578,7 @@ function symItems(model, lineNumber, head) {
     if (m[2] === ":") list = list.filter(function (s) { return s[0] === "f"; });
   } else {
     list = SYM_BY[""] || [];
-    // namnen överst som står för något i addonen (ns, db = ns.db, AceAddon)
+    // the names at the top that stand for something in the addon (ns, db = ns.db, AceAddon)
     list = list.concat(Object.keys(SYM_NAMES).map(function (k) { return ["lv", "", "", k, "", 0, 0, "", gaPath]; }));
   }
   var seen = {};
@@ -590,7 +590,7 @@ function symItems(model, lineNumber, head) {
   });
 }
 
-// symbolen under markören (bas ur det som står före ordet)
+// the symbol under the cursor (base from what stands before the word)
 function symAt(model, position) {
   if (!SYM) return null;
   var w = model.getWordAtPosition(position);
@@ -627,7 +627,7 @@ function symDefinition(model, position) {
   return { uri: uri, range: { startLineNumber: s[5], startColumn: s[6], endLineNumber: s[5], endColumn: s[6] + s[3].length } };
 }
 
-// parameterhjälpen: anropet "ns.Foo", "Foo", ":Foo" (self:Foo / obj:Foo) → egen funktion
+// the parameter help: the call "ns.Foo", "Foo", ":Foo" (self:Foo / obj:Foo) → own function
 function symCall(model, lineNumber, name) {
   if (!SYM) return null;
   var list, short;
@@ -645,10 +645,10 @@ function symCall(model, lineNumber, name) {
   return null;
 }
 
-// sök i filen (Monacos sökruta, Ctrl+F; ersätt Ctrl+H)
+// search in the file (Monaco's search box, Ctrl+F; replace Ctrl+H)
 function gaFind() { var ed = gaCode(); if (ed) { ed.focus(); ed.getAction("actions.find").run(); } }
 
-// en rad i filen (Ctrl+klick på något längre ner i samma fil sköter Monaco själv)
+// a line in the file (Ctrl+click on something further down in the same file Monaco handles itself)
 function gaReveal(line) {
   var ed = gaCode();
   if (!ed || !line) return;

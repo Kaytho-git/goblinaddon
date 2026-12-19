@@ -1,9 +1,9 @@
-"""Lua-felen från spelet: BugSack/BugGrabber sparar dem i WTF/Account/*/SavedVariables/!BugGrabber.lua
-(BugGrabberDB.errors: message, stack, locals, time, session, counter). WoW skriver filen vid /reload och
-utloggning. Filen läses bara – "Dölj" sparas i state/bugs.json (tiden för det senast dolda felet per addon).
+"""The Lua errors from the game: BugSack/BugGrabber saves them in WTF/Account/*/SavedVariables/!BugGrabber.lua
+(BugGrabberDB.errors: message, stack, locals, time, session, counter). WoW writes the file on /reload and
+logout. The file is only read – "Hide" is saved in state/bugs.json (the time of the last hidden error per addon).
 
-Ett fel hör till en addon när sökvägen i felet (eller, för ADDON_ACTION_FORBIDDEN, namnet inom citattecken)
-är en av addonens mappar (en per toc-fil).
+An error belongs to an addon when the path in the error (or, for ADDON_ACTION_FORBIDDEN, the name in quotes)
+is one of the addon's folders (one per toc file).
 """
 import glob
 import json
@@ -17,7 +17,7 @@ PATH_RE = re.compile(r"AddOns[/\\]([^/\\\]:>\s]+)[/\\]([^:\]>]+\.(?:lua|xml))\]?
 FORBIDDEN_RE = re.compile(r"AddOn '([^']+)'")
 
 
-# ── Lua-tabellen (SavedVariables) ──
+# ── the Lua table (SavedVariables) ──
 class _Lua:
     def __init__(self, text):
         self.s, self.i = text, 0
@@ -51,7 +51,7 @@ class _Lua:
             if s.startswith(word, self.i):
                 self.i += len(word)
                 return val
-        raise ValueError(f"oväntat tecken {c!r} vid {self.i}")
+        raise ValueError(f"unexpected character {c!r} at {self.i}")
 
     def string(self, q):
         s, i, out = self.s, self.i + 1, []
@@ -99,7 +99,7 @@ class _Lua:
 
 
 def parse(text, name):
-    """Värdet av `name = {…}` i en SavedVariables-fil."""
+    """The value of `name = {…}` in a SavedVariables file."""
     m = re.search(rf"^{re.escape(name)}\s*=\s*", text, re.M)
     if not m:
         return None
@@ -117,7 +117,7 @@ def files(wow_root):
 
 
 def stamp(wow_root):
-    """Ändras när någon av filerna ändras (för bevakningen)."""
+    """Changes when any of the files changes (for the watch)."""
     out = []
     for f in files(wow_root):
         try:
@@ -129,7 +129,7 @@ def stamp(wow_root):
 
 
 def load(wow_root):
-    """Alla fel i alla konton, nyast sist."""
+    """All errors in all accounts, newest last."""
     out, seen = [], set()
     for f in files(wow_root):
         try:
@@ -154,7 +154,7 @@ def _folders(addon):
 
 
 def owner(e, addons):
-    """(addon, mapp, fil, rad) för felet, eller None. Sökvägen i meddelandet först, sedan i stacken."""
+    """(addon, folder, file, line) for the error, or None. The path in the message first, then in the stack."""
     msg, stack = e.get("message", ""), e.get("stack", "") or ""
     m = FORBIDDEN_RE.search(msg) if "ADDON_ACTION" in msg else None
     if m:
@@ -188,7 +188,7 @@ def dismiss(addon_name, upto):
 
 
 def per_addon(wow_root, addons):
-    """{addon: [fel som inte är dolda, nyast först]}. Varje fel: message, file, line, count, time, stack, locals."""
+    """{addon: [errors that are not hidden, newest first]}. Each error: message, file, line, count, time, stack, locals."""
     seen = _seen()
     out = {}
     for e in load(wow_root):
@@ -212,7 +212,7 @@ def _clean(msg):
 
 
 def prompt(addon_name, errs):
-    """Frågan till den AI användaren valt (skickas från chatten)."""
+    """The question for the AI the user chose (sent from the chat)."""
     from .i18n import t  # noqa: PLC0415
     head = "These Lua errors came from the game (BugSack) for {name}. Find the cause in the code and fix it. Explain briefly what was wrong."  # noqa: E501
     parts = [t(head, name=addon_name)]

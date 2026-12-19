@@ -1,4 +1,4 @@
-"""package.py: biblioteken som saknas, zip-filen (som packagern gör den) och uppladdningen på GitHub."""
+"""package.py: the missing libraries, the zip file (as the packager makes it) and the upload on GitHub."""
 import os
 import shutil
 import stat
@@ -36,10 +36,10 @@ def test_libs(workspace):
                     'local A = LibStub("AceAddon-3.0"):NewAddon("Libby", "AceEvent-3.0")\n-- LibStub("InAComment-1.0")\n',
         "Libs/LibStub/LibStub.lua": LIBSTUB,
         "Libs/AceDB-3.0/AceDB-3.0.lua": ACE_DB + '-- LibStub("AceConsole-3.0")\n'}, use_git=False)
-    assert package.libs_missing(a) == ["AceAddon-3.0", "AceEvent-3.0"]      # valfria, kommentarer och Libs/ räknas inte
+    assert package.libs_missing(a) == ["AceAddon-3.0", "AceEvent-3.0"]      # optional ones, comments and Libs/ do not count
     write(a.path(".pkgmeta"), "externals:\n  Libs/AceAddon-3.0: https://x/AceAddon-3.0\n")
     write(a.path("Libby.toc"), "## Version: 1.0.0\n## OptionalDeps: Ace3\n")
-    assert package.libs_missing(a) == []                                    # hämtas av packagern / Ace3 som addon
+    assert package.libs_missing(a) == []                                    # fetched by the packager / Ace3 as an addon
     os.remove(a.path("Libs/LibStub/LibStub.lua"))
     os.remove(a.path("Libby.toc"))
     os.remove(a.path(".pkgmeta"))
@@ -58,13 +58,13 @@ def test_zip(workspace):
     p = package.zip_plan(a)
     assert p.ok, p.blockers
     dst = p.zip_path
-    assert dst.endswith("ZippyPack-2.1.0.zip") and not os.path.exists(dst)   # planen ändrar inget
+    assert dst.endswith("ZippyPack-2.1.0.zip") and not os.path.exists(dst)   # the plan changes nothing
     release.execute(p, a)
     with zipfile.ZipFile(dst) as z:
         names = sorted(z.namelist())
         assert names == ["ZippyPack/Zippy.lua", "ZippyPack/Zippy.toc"]
         assert b"2.1.0" in z.read("ZippyPack/Zippy.lua") and b"@project" not in z.read("ZippyPack/Zippy.toc")
-    assert open(a.path("Zippy.lua")).read() == 'local v = "@project-version@"\n'   # addonens filer orörda
+    assert open(a.path("Zippy.lua")).read() == 'local v = "@project-version@"\n'   # the addon's files untouched
     shutil.rmtree(a.workdir)
 
 
@@ -79,7 +79,7 @@ def test_zip_pack(workspace):
     shutil.rmtree(a.workdir)
 
 
-@pytest.mark.skipif(sys.platform == "win32", reason="låtsas-gh är ett sh-skript")
+@pytest.mark.skipif(sys.platform == "win32", reason="the fake gh is an sh script")
 def test_build_status(workspace, tmp_path, monkeypatch):
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

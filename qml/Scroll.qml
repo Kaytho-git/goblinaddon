@@ -1,5 +1,5 @@
-// En tunn, stilla rullningslist för det lugna fönstret (G.FlatScrollBar är GOBLINCAKES tjockare): syns bara när det
-// finns mer att rulla, ljusare under musen, dra i handtaget.
+// A thin, still scroll bar for the calm window (G.FlatScrollBar is GOBLINCAKES' thicker one): shows only when there
+// is more to scroll, lighter under the mouse, drag the handle.
 import QtQuick
 
 Item {

@@ -1,5 +1,5 @@
-"""wowapi.py: indexet hämtas bara från källorna (Ketho + wow-ui-source), aldrig från Kakans (GOBLINCAKES) mapp.
-Inget nät: _get och build_index byts ut."""
+"""wowapi.py: the index is fetched only from the sources (Ketho + wow-ui-source), never from Kakan's (GOBLINCAKES) folder.
+No network: _get and build_index are swapped out."""
 import json
 import os
 import time
@@ -35,7 +35,7 @@ def fake_sources(monkeypatch):
 
 
 def test_never_reads_goblincakes(index_dir, fake_sources, tmp_path, monkeypatch):
-    """Ett nyare index i Kakans mapp används inte: utan nät blir det inget index alls."""
+    """A newer index in Kakan's folder is not used: without network there is no index at all."""
     monkeypatch.setenv("HOME", str(tmp_path))
     kakan = tmp_path / ".local" / "share" / "goblincakes" / "wowapi" / "index.json"
     kakan.parent.mkdir(parents=True)
@@ -55,7 +55,7 @@ def test_fetch_from_sources(index_dir, fake_sources):
     assert any("wow-ui-source" in u for u in fake_sources)
     assert wowapi.info()["interface"] == 110207
     assert wowapi.needed(110207) == ""
-    assert wowapi.ensure(110207) == ""          # aktuellt: ingen ny hämtning
+    assert wowapi.ensure(110207) == ""          # current: no new fetch
     assert len(fake_sources) == len(wowapi.KETHO_FILES) + 1
 
 

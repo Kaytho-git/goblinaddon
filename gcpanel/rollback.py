@@ -1,9 +1,9 @@
-"""Tillbaka till en äldre version (fliken Commits, högerklick), som en release.Plan.
+"""Back to an older version (the Commits tab, right-click), as a release.Plan.
 
-Filerna i addonen blir som i den valda commiten (`git restore --source=<commit> --worktree -- :/`: ändrade filer
-tillbaka, filer som kom till senare tas bort). Inget committas och historiken skrivs aldrig om: tillbakagången
-ligger som vanliga ändringar (fliken Ändringar) tills användaren trycker Push / Spara version – och kan ångras
-som vilken ändring som helst. Filer som git ignorerar och filer som aldrig varit i git rörs inte.
+The files in the addon become as in the chosen commit (`git restore --source=<commit> --worktree -- :/`: changed files
+back, files added later are removed). Nothing is committed and the history is never rewritten: the rollback
+stays as ordinary changes (the Changes tab) until the user presses Push / Save version – and can be undone
+like any change. Files git ignores and files that were never in git are not touched.
 """
 import re
 
@@ -14,7 +14,7 @@ SHA_RE = re.compile(r"^[0-9a-fA-F]{4,40}$")
 
 
 def plan(addon, sha):
-    """Plan. Inget ändras här."""
+    """Plan. Nothing changes here."""
     sha = (sha or "").strip()
     p = release.Plan(tr("Back to version {sha}", sha=sha))
     full = gitinfo.out(addon, "rev-parse", "--verify", "--quiet", sha + "^{commit}") if SHA_RE.match(sha) else None

@@ -1,8 +1,8 @@
-"""Toc-planerna i fliken Filer: "Lägg till i toc" (en .lua/.xml som ingen toc laddar), "Ta bort ur toc" (en rad
-som pekar på en fil som inte finns) och "Ny fil" (filen + ev. raden i toc). Alla är release.Plan: räknas ut utan ändringar → describe() → execute() skriver
-bara toc-filen (eller XML-filen). Inget committas – Push tar med ändringen.
+"""The toc plans in the Files tab: "Add to toc" (a .lua/.xml that no toc loads), "Remove from toc" (a line
+that points to a file that does not exist) and "New file" (the file + possibly the line in the toc). All are release.Plan: computed without changes → describe() → execute() writes
+only the toc file (or the XML file). Nothing is committed – Push includes the change.
 
-Radslut (\\r\\n eller \\n) och skrivsätt (\\ eller /) följer filen. Sökvägarna är relativa till addonens mapp.
+Line endings (\\r\\n or \\n) and notation (\\ or /) follow the file. The paths are relative to the addon's folder.
 """
 import os
 import re
@@ -15,7 +15,7 @@ ENTRY_COND = tocfiles.COND_RE
 
 
 def _lines(text):
-    """(rader utan radslut, radslutet som filen använder)."""
+    """(lines without line endings, the line ending the file uses)."""
     nl = "\r\n" if "\r\n" in text else "\n"
     return text.split(nl), nl
 
@@ -26,13 +26,13 @@ def _is_entry(line):
 
 
 def _entries(text):
-    """[(radindex, raden)] för filraderna i en toc (inte ##-fält, kommentarer eller tomma)."""
+    """[(row index, the line)] for the file lines in a toc (not ## fields, comments or empty ones)."""
     lines, _ = _lines(text)
     return [(i, l.strip()) for i, l in enumerate(lines) if _is_entry(l)]
 
 
 def _tocs_for(addon, rel):
-    """De toc-filer i registret vars mapp innehåller filen – den djupaste mappen först (där hör den hemma)."""
+    """The toc files in the registry whose folder contains the file – the deepest folder first (where it belongs)."""
     out = []
     for t in addon.toc:
         d = os.path.dirname(tocfiles._norm(t))
@@ -46,7 +46,7 @@ def _tocs_for(addon, rel):
 
 
 def _line_for(toc_rel, rel, text):
-    """Raden att skriva i toc-filen: sökvägen relativt toc-mappen, med \\ om filen redan skriver så."""
+    """The line to write in the toc file: the path relative to the toc folder, with \\ if the file already writes that way."""
     d = os.path.dirname(tocfiles._norm(toc_rel))
     p = rel[len(d) + 1:] if d else rel
     if any("\\" in e for _, e in _entries(text)):
@@ -55,7 +55,7 @@ def _line_for(toc_rel, rel, text):
 
 
 def add_info(addon, rel):
-    """För dialogen: {file, tocs: [{toc, line, entries: [{index, text}]}]} eller {error}."""
+    """For the dialog: {file, tocs: [{toc, line, entries: [{index, text}]}]} or {error}."""
     tocs = _tocs_for(addon, rel)
     if not tocs:
         return {"file": rel, "tocs": [], "error": tr("No toc file in the registry covers {file}.", file=rel)}
@@ -71,8 +71,8 @@ def add_info(addon, rel):
 
 
 def add_plan(addon, rel, toc_rel=None, after=None, new=False):
-    """Plan som lägger in filen i toc-filen. after = radindex att lägga den efter, -1 = först, None = sist.
-    new = filen skapas i samma plan (finns inte än)."""
+    """Plan that adds the file to the toc file. after = row index to put it after, -1 = first, None = last.
+    new = the file is created in the same plan (does not exist yet)."""
     p = Plan(tr("Add {file} to the toc", file=rel))
     if ".." in rel.replace("\\", "/").split("/") or os.path.isabs(rel):
         p.blockers.append(tr("{file} is outside the addon.", file=rel))
@@ -100,13 +100,13 @@ def add_plan(addon, rel, toc_rel=None, after=None, new=False):
     if after is None or after == "":
         after = entries[-1][0] if entries else None
     after = None if after is None else int(after)
-    if after is None:            # inga filrader alls: sist i filen (efter ##-fälten)
+    if after is None:            # no file lines at all: last in the file (after the ## fields)
         while lines and lines[-1] == "":
             lines.pop()
         lines.append(line)
         lines.append("")
         where = tr("last")
-    elif after < 0:              # först: före den första filraden
+    elif after < 0:              # first: before the first file line
         first = entries[0][0] if entries else len(lines)
         lines.insert(first, line)
         where = tr("first")
@@ -124,7 +124,7 @@ def add_plan(addon, rel, toc_rel=None, after=None, new=False):
 
 
 def _find_missing(addon, rel):
-    """(filen raden står i, den skrivna sökvägen) för en saknad fil, ur fillistan."""
+    """(the file the line is in, the written path) for a missing file, from the file list."""
     for t in tocfiles.files(addon)["tocs"]:
         for f in t["files"]:
             if f["missing"] and f["path"] == rel:
@@ -133,7 +133,7 @@ def _find_missing(addon, rel):
 
 
 def remove_plan(addon, rel):
-    """Plan som tar bort raden som pekar på en fil som inte finns (i toc-filen eller i XML-filen som tar in den)."""
+    """Plan that removes the line pointing to a file that does not exist (in the toc file or in the XML file that includes it)."""
     p = Plan(tr("Remove {file} from the toc", file=rel))
     via, raw = _find_missing(addon, rel)
     if not via:
@@ -171,12 +171,12 @@ XML_SKELETON = ('<Ui xmlns="http://www.blizzard.com/wow/ui/" xmlns:xsi="http://w
 
 
 def clean_rel(rel):
-    """Sökvägen som användaren skrev: / i stället för \\, utan / först och sist, utan tomma delar."""
+    """The path the user typed: / instead of \\, without leading and trailing /, without empty parts."""
     return "/".join(x for x in (rel or "").strip().replace("\\", "/").split("/") if x not in ("", "."))
 
 
 def newfile_plan(addon, rel, add_toc=False, toc_rel=None, after=None):
-    """Plan som skapar en ny fil (tom; .xml med Ui-ramen) och, om add_toc, lägger in den i toc-filen."""
+    """Plan that creates a new file (empty; .xml with the Ui frame) and, if add_toc, adds it to the toc file."""
     rel = clean_rel(rel)
     p = Plan(tr("New file {file}", file=rel or "…"))
     name = rel.rsplit("/", 1)[-1]

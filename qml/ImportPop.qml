@@ -1,6 +1,6 @@
-// Hämta mina addons från GitHub (gcpanel/importer.py): läser repona på kontot (bara de med en .toc), användaren
-// bockar i, "Visa vad som händer" ger planen (klon, länk, poster i registret) och knappen kör exakt den.
-// Öppnas efter guiden första gången (med GitHub) och från Inställningar.
+// Fetch my addons from GitHub (gcpanel/importer.py): reads the repos on the account (only those with a .toc), the user
+// ticks, "Show what happens" gives the plan (clone, link, entries in the registry) and the button runs exactly that.
+// Opened after the guide the first time (with GitHub) and from Settings.
 import QtQuick
 import "Goblin" as G
 
@@ -98,7 +98,7 @@ Pop {
         }
     }
 
-    // ── repona (vänster) | planen (höger) ──
+    // ── the repos (left) | the plan (right) ──
     Item {
         anchors.fill: parent
         Flickable {

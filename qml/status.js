@@ -1,6 +1,6 @@
-// Vad en addon behöver, delat av listan (AddonList) och addonsidan: [kort, lång, sort] per sak.
-// Sort: bad (fel, rött) · release (osläppt, accent) · push (ej pushat, blått) · warn (ändrade filer, gult).
-// Tom lista = allt klart – då visas inget läge alls, bara versionen.
+// What an addon needs, shared by the list (AddonList) and the addon page: [short, long, kind] per item.
+// Kind: bad (error, red) · release (unreleased, accent) · push (not pushed, blue) · warn (changed files, yellow).
+// Empty list = all done – then no state is shown at all, only the version.
 .pragma library
 
 function items(a, iface) {
@@ -35,7 +35,7 @@ function color(kind, accent) {
     return kind === "bad" ? accent.errorBright : kind === "release" ? accent.text : kind === "push" ? "#6FA8F0" : "#E3A64B";
 }
 
-// "2026-12-01" → "12-01" i år, annars hela
+// "2026-12-01" → "12-01" this year, otherwise the whole date
 function shortDate(d) {
     return d && d.slice(0, 4) === String(new Date().getFullYear()) ? d.slice(5) : (d || "");
 }

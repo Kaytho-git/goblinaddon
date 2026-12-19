@@ -1,4 +1,4 @@
-// Språkvalet (Inställningar och guiden): en knapp per språk, gäller direkt (backend.setLanguage → engine.retranslate).
+// The language choice (Settings and the guide): one button per language, applies at once (backend.setLanguage → engine.retranslate).
 import QtQuick
 
 Row {

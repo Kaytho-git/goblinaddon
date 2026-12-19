@@ -1,5 +1,5 @@
-"""git-anropen: åäö i filnamn och commit-texter (UTF-8, core.quotePath=false, status -z) och inget konsolfönster
-på Windows. Riktiga git-repon i en tillfällig mapp."""
+"""The git calls: åäö in file names and commit messages (UTF-8, core.quotePath=false, status -z) and no console window
+on Windows. Real git repos in a temporary folder."""
 import os
 import subprocess
 
@@ -34,11 +34,11 @@ def test_dirty_names_as_they_are(addon):
     git(w, "mv", "Gammal fil.lua", "Ny fil.lua")
     tracked, untracked = gitinfo.dirty(addon)
     assert sorted(untracked) == ["mapp med mellanslag/Hjälp.lua", "Ändring.lua"]
-    assert sorted(tracked) == ["Ny fil.lua", "Åsa.toc"]   # omdöpt: bara det nya namnet
+    assert sorted(tracked) == ["Ny fil.lua", "Åsa.toc"]   # renamed: only the new name
 
 
 def test_save_version_with_aao_files(addon):
-    """Spara version (git add på namnen ur dirty) fungerar med åäö – gick sönder när git skrev "\\303\\204…"."""
+    """Save version (git add on the names from dirty) works with åäö – broke when git wrote "\\303\\204…"."""
     write(os.path.join(addon.workdir, "Ändring.lua"), "-- ny\n")
     p = release.push_plan(addon, "Lägg till Ändring.lua")
     assert p.ok, p.blockers
@@ -61,10 +61,10 @@ def test_editor_original_with_aao(addon):
     assert d.get("original") == "## Version: 1.0.0\n"
 
 
-# ── Windows: inget konsolfönster, UTF-8 ──
+# ── Windows: no console window, UTF-8 ──
 @pytest.fixture
 def windows_run(monkeypatch):
-    monkeypatch.setattr(proc.sys, "platform", "win32")   # gäller hela Python – which() måste också låtsas
+    monkeypatch.setattr(proc.sys, "platform", "win32")   # applies to all of Python – which() must pretend too
     monkeypatch.setattr(proc.shutil, "which", lambda name: "C:\\Program Files\\Git\\cmd\\" + name + ".exe")
     calls = []
 
@@ -77,7 +77,7 @@ def windows_run(monkeypatch):
     return calls
 
 
-def test_windows_git_calls(addon, windows_run):   # repot skapas innan subprocess.run byts ut
+def test_windows_git_calls(addon, windows_run):   # the repo is created before subprocess.run is swapped out
     gitinfo.git(addon, "status")
     gitinfo.dirty(addon)
     newaddon._global_name()

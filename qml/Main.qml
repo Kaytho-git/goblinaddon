@@ -1,5 +1,5 @@
 // GoblinAddon – the user's own WoW addons. Variant B (dec 2026, a calm window that stays open): the list at the left
-// is the overview (needs-something first), the chosen addon at the right (status line, tabs Chatt/Filer/Commits/Ändringar).
+// is the overview (needs-something first), the chosen addon at the right (status line, tabs Chat/Files/Commits/Changes).
 // Always flat (Levande and the glass were removed dec 2026); a plain dark background (the gradient banded on screen). Pieces: qml/Goblin (a copy of GOBLINCAKES' own), accent/look from gcpanel/look.py.
 import QtQuick
 import QtQuick.Window
@@ -10,7 +10,7 @@ Window {
     id: win
     G.Zoom { id: zoomer; win: win; startW: 1320; startH: 860 }
 
-    readonly property int sideW: backend.sideCollapsed ? 56 : 380   // ihopfälld = ikonremsan (Rail.qml)
+    readonly property int sideW: backend.sideCollapsed ? 56 : 380   // collapsed = the icon strip (Rail.qml)
     readonly property color softColor: "#080B10"
 
     width: zoomer.startWidth
@@ -27,13 +27,13 @@ Window {
     readonly property var chats: JSON.parse(backend.chats)
     readonly property var running: JSON.parse(backend.running)
     readonly property var icons: JSON.parse(backend.icons)
-    // "addon:<namn>"; allt annat (t.ex. "overview" från provbilden) = den första som behöver något, annars den första
+    // "addon:<name>"; everything else (e.g. "overview" from the test shot) = the first that needs something, otherwise the first
     property string page: ""
     readonly property var current: {
         const n = page.startsWith("addon:") ? page.slice(6) : "";
         return addons.find(a => a.name === n) || addons.find(a => S.needs(a, backend.interface)) || addons[0] || null;
     }
-    property bool closeOk: false     // osparat i editorn: frågan är besvarad, fönstret får stängas
+    property bool closeOk: false     // unsaved in the editor: the question is answered, the window may close
     onClosing: (close) => {
         if (addonPage.unsaved && !win.closeOk) {
             close.accepted = false;
@@ -45,12 +45,12 @@ Window {
     property string note: ""
     Timer { id: noteTimer; interval: 5000; onTriggered: win.note = "" }
     function say(t) { win.note = t; noteTimer.restart(); }
-    // ny patch medan fönstret är öppet (build.py): kort ruta; inforaden i listan visar "N saknar … · Uppdatera"
+    // new patch while the window is open (build.py): short box; the info line in the list shows "N missing … · Update"
     Connections {
         target: backend
         function onNewBuild(t) { win.say(t) }
-        function onUpdateFound(t) { win.say(t) }   // ny version av GoblinAddon på GitHub (update.py)
-        // klick på notisen: fönstret fram (Wayland-token satt av backend) och patchrutan
+        function onUpdateFound(t) { win.say(t) }   // new version of GoblinAddon on GitHub (update.py)
+        // click on the notification: the window to the front (Wayland token set by backend) and the patch box
         function onOpenPatch() {
             if (win.visibility === Window.Minimized || !win.visible) win.showNormal();
             win.raise();
@@ -58,7 +58,7 @@ Window {
             win.action("patch");
         }
     }
-    // Popuperna: push | release | recent | history | newaddon | patch | settings (files/commits/recent = flikar)
+    // The popups: push | release | recent | history | newaddon | patch | settings (files/commits/recent = tabs)
     function action(what) {
         const n = win.current ? win.current.name : "";
         if (what === "push" || what === "release" || what === "dropunreleased" || what === "curseforge" || what === "zip")
@@ -78,11 +78,11 @@ Window {
             planPop.show(what.slice(0, i), n, what.slice(i + 1));
         }
         else if (typeof what === "string" && what.indexOf("rollback:") === 0)
-            planPop.show("rollback", n, what.slice(9));   // commiten att gå tillbaka till (fliken Commits)
+            planPop.show("rollback", n, what.slice(9));   // the commit to go back to (the Commits tab)
         else if (typeof what === "string" && what.indexOf("removeaddon:") === 0)
             planPop.show("removeaddon", what.slice(12));
         else if (typeof what === "string" && what.indexOf("newfile:") === 0)
-            planPop.show("newfile", n, what.slice(8));   // mappen den nya filen föreslås i
+            planPop.show("newfile", n, what.slice(8));   // the folder the new file is suggested in
         else if (typeof what === "string" && what.indexOf("replace:") === 0)
             planPop.show("replace", n, what.slice(8));   // json {query, replace, case, regex, word} (FileList)
         else if (typeof what === "string" && what.indexOf("file:") === 0) {
@@ -108,7 +108,7 @@ Window {
             win.say(qsTr("Fetching from GitHub and rereading all addons …"));
         }
     }
-    // ── listan (översikten) ──
+    // ── the list (the overview) ──
     AddonList {
         id: side
         visible: !backend.sideCollapsed
@@ -129,7 +129,7 @@ Window {
     }
     Rail {
         visible: backend.sideCollapsed
-        z: 2   // namnrutan hamnar över addonsidan
+        z: 2   // the name box ends up above the addon page
         width: win.sideW
         height: parent.height
         color: win.softColor
@@ -145,7 +145,7 @@ Window {
     }
     Rectangle { x: win.sideW; width: 1; height: parent.height; color: "#141A24" }
 
-    // ── den valda addonen ──
+    // ── the chosen addon ──
     AddonPage {
         id: addonPage
         x: win.sideW + 1
@@ -162,7 +162,7 @@ Window {
         onCloseWindow: { win.closeOk = true; win.close(); }
     }
 
-    // ── korta meddelanden (win.say) och patchraden, nere till höger ──
+    // ── short messages (win.say) and the patch line, bottom right ──
     Rectangle {
         readonly property string msg: win.note !== "" ? win.note : backend.patchLine
         visible: msg !== ""
@@ -183,7 +183,7 @@ Window {
         }
     }
 
-    // ── popuperna (över allt) ──
+    // ── the popups (above everything) ──
     PlanPop {
         id: planPop
         onOpenAddon: n => win.page = "addon:" + n

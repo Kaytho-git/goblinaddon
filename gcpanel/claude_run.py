@@ -1,17 +1,17 @@
-"""AI-körningen i en addons arbetskatalog, för den AI användaren valt (ai.py): `claude -p`, `codex exec` eller
-`agy -p` (Gemini via Antigravity CLI), med strömmad JSON. Varje körare bygger sitt kommando och översätter utdatan till samma händelser
-(text, verktyg, session, klar), så chatten, patchkollen och editorn märker inte vilken AI som körs.
+"""The AI run in an addon's work directory, for the AI the user chose (ai.py): `claude -p`, `codex exec` or
+`agy -p` (Gemini via Antigravity CLI), with streamed JSON. Each runner builds its command and translates the output into the same events
+(text, tool, session, done), so the chat, the patch check and the editor do not notice which AI is running.
 
-Varje addon har en egen session per leverantör (state/sessions.json) som fortsätter nästa gång. cwd = repot, så
-repots egna regler (CLAUDE.md / AGENTS.md / GEMINI.md) gäller. Spärren mot commit/push/tagg:
-- claude: --disallowedTools (NO_GIT_WRITES) + systemtexten
-- codex: sandlådan workspace-write (.git skrivskyddad, inget nät) / read-only
-- gemini (agy): --mode accept-edits + --sandbox (skal får bara skriva i addonen och /tmp) + regler i --settings:
-  läskommandon tillåtna, git-skrivningar och .git nekade (AGY_DENY; nekas även mitt i en kedja, provat 19 dec).
-  Ett kommando utan regel kan inte godkännas utan terminal: agy slutar då ofta utan svar (empty_answer).
-Windows: programmen startas via proc (npm:s .cmd körs med node, UTF-8, inget konsolfönster, Stopp tar hela trädet),
-och en prompt som är för lång för kommandoraden skickas via stdin (_stdin_prompt).
-Namnet claude_run är kvar från när bara Claude fanns.
+Each addon has its own session per provider (state/sessions.json) that continues next time. cwd = the repo, so
+the repo's own rules (CLAUDE.md / AGENTS.md / GEMINI.md) apply. The block against commit/push/tag:
+- claude: --disallowedTools (NO_GIT_WRITES) + the system text
+- codex: the sandbox workspace-write (.git read-only, no network) / read-only
+- gemini (agy): --mode accept-edits + --sandbox (shells may only write in the addon and /tmp) + rules in --settings:
+  read commands allowed, git writes and .git denied (AGY_DENY; denied even in the middle of a chain, tested 19 Dec).
+  A command without a rule cannot be approved without a terminal: agy then often ends without an answer (empty_answer).
+Windows: the programs are started via proc (npm's .cmd runs with node, UTF-8, no console window, Stop takes the whole tree),
+and a prompt that is too long for the command line is sent via stdin (_stdin_prompt).
+The name claude_run remains from when there was only Claude.
 """
 import json
 import os
@@ -27,7 +27,7 @@ SESSIONS = os.path.join(STATE_DIR, "sessions.json")
 
 
 def panel_note():
-    """Systemtexten: kort svar på användarens språk (i18n), repots regler, men aldrig commit/push/tagg."""
+    """The system text: short answers in the user's language (i18n), the repo's rules, but never commit/push/tag."""
     lang = {"sv": "Swedish"}.get(i18n.language(), "English")
     return (f"You are run from the user's GoblinAddon app (not a terminal): answer briefly in {lang}, "
             "follow the repo's own rules (AGENTS.md / CLAUDE.md), except: never commit, push or tag, even if the "
@@ -36,13 +36,13 @@ def panel_note():
             "(e.g. docs/notes.md): search it with grep for the heading you need and read only that section.")
 
 
-NO_TAG = ["Bash(git tag:*)"]  # en tagg = uppladdning till CurseForge: bara via panelens Släpp
-NO_PUSH_COMMIT = ["Bash(git push:*)", "Bash(git commit:*)"]  # commit/push görs bara från appens Push
+NO_TAG = ["Bash(git tag:*)"]  # a tag = upload to CurseForge: only via the panel's Release
+NO_PUSH_COMMIT = ["Bash(git push:*)", "Bash(git commit:*)"]  # commit/push is only done from the app's Push
 NO_GIT_WRITES = ["--disallowedTools", *NO_TAG, *NO_PUSH_COMMIT]
 READ_ONLY_CLAUDE = ["--disallowedTools", "Edit", "Write", "NotebookEdit", *NO_TAG, *NO_PUSH_COMMIT]
 
 
-# ── sessionerna: en per addon och leverantör (claude med bara namnet, som förut) ──
+# ── the sessions: one per addon and provider (claude with just the name, as before) ──
 def _key(name, provider=None):
     provider = provider or ai.load()["provider"]
     return name if provider == "claude" else f"{provider}:{name}"
@@ -73,7 +73,7 @@ def set_session(name, sid):
 
 
 def tool_summary(name, inp):
-    """En kort rad om ett verktygsanrop, för chatten."""
+    """A short line about a tool call, for the chat."""
     low = name.lower()
     path = inp.get("file_path") or inp.get("path") or inp.get("absolute_path") or inp.get("Path") or ""
     if name in ("Edit", "Write", "Read", "NotebookEdit") or low in ("replace", "write_file", "read_file", "edit",
@@ -86,15 +86,15 @@ def tool_summary(name, inp):
     return name
 
 
-# skalet som codex lägger runt kommandona: `/bin/bash -lc '…'`, på Windows
-# `"C:\\…\\powershell.exe" -NoProfile -Command "…"`, `pwsh -Command …` eller `cmd.exe /c …`
+# the shell codex puts around the commands: `/bin/bash -lc '…'`, on Windows
+# `"C:\\…\\powershell.exe" -NoProfile -Command "…"`, `pwsh -Command …` or `cmd.exe /c …`
 SHELL_RE = re.compile(r'^\s*"?(?:[^"\s]*[\\/])?(?:bash|zsh|sh|pwsh|powershell|cmd)(?:\.exe)?"?\s+'
                       r'(?:-(?:NoProfile|NoLogo|NonInteractive)\s+)*(?:-lc|-c|-Command|/d\s+/s\s+/c|/s\s+/c|/c)\s+',
                       re.I)
 
 
 def _strip_shell(cmd):
-    """codex visar kommandon med skalet runt – bara det inre till chatten."""
+    """codex shows commands with the shell around them – only the inner one for the chat."""
     m = SHELL_RE.match(cmd)
     if m:
         cmd = cmd[m.end():].strip()
@@ -104,9 +104,9 @@ def _strip_shell(cmd):
 
 
 def _stdin_prompt(argv):
-    """(argv, text till stdin eller None). Windows kommandorad rymmer högst 32 767 tecken: en längre prompt tas ur
-    argv och skickas via stdin – claude -p läser stdin när prompten saknas, codex exec när den är "-".
-    agy: ingen känd stdin-väg, prompten ligger kvar."""
+    """(argv, text for stdin or None). The Windows command line holds at most 32,767 characters: a longer prompt is taken out of
+    argv and sent via stdin – claude -p reads stdin when the prompt is missing, codex exec when it is "-".
+    agy: no known stdin route, the prompt stays."""
     if not proc.too_long(argv):
         return argv, None
     if argv[0] == "claude":
@@ -117,7 +117,7 @@ def _stdin_prompt(argv):
 
 
 def _start_error(cli, e):
-    """Felet som text när programmet inte gick att starta."""
+    """The error as text when the program could not be started."""
     if isinstance(e, proc.NotRunnable):
         return i18n.t("{cli} cannot be started safely ({path}). Install it with npm or as a program (.exe).",
                       cli=cli, path=str(e))
@@ -126,7 +126,7 @@ def _start_error(cli, e):
     return str(e)
 
 
-# ── körarna: kommandot och översättningen av en rad utdata ──
+# ── the runners: the command and the translation of one line of output ──
 class _Claude:
     def argv(self, prompt, session, read_only, add_dirs, extra_args, permission_mode):
         a = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
@@ -189,13 +189,13 @@ class _Codex:
 
 
 AGY_ALLOW = ["ls", "cat", "head", "tail", "wc", "grep", "rg", "luacheck",
-             "git status", "git diff", "git log", "git show"]   # läsning; --sandbox håller skrivningar i addonen
+             "git status", "git diff", "git log", "git show"]   # reading; --sandbox keeps writes in the addon
 AGY_DENY = ["git commit", "git push", "git tag", "git add", "git reset", "git rebase", "git merge", "git stash",
-            "git clean", "git checkout", "git restore", "git rm"]   # commit/push/tagg bara från appen
+            "git clean", "git checkout", "git restore", "git rm"]   # commit/push/tag only from the app
 
 
 def agy_settings(cwd, add_dirs=(), read_only=False, tools=True):
-    """Reglerna till `agy --settings` (gäller bara körningen, sparas inte)."""
+    """The rules for `agy --settings` (apply only to the run, not saved)."""
     deny = [f"command({c})" for c in AGY_DENY]
     deny += [f"write_file({os.path.join(d, '.git')})" for d in (cwd, *add_dirs) if d]
     if read_only or not tools:
@@ -207,7 +207,7 @@ def agy_settings(cwd, add_dirs=(), read_only=False, tools=True):
 
 
 def empty_answer(denied):
-    """Text när agy slutade utan svar – oftast ett kommando som inte kunde godkännas utan terminal."""
+    """Text when agy ended without an answer – usually a command that could not be approved without a terminal."""
     names = ", ".join(sorted({d.get("display_name") or d.get("action") or "?" for d in denied or []}))
     if names:
         return i18n.t("{ai} stopped without an answer: it needed permission for {tools}, which the app cannot give. Ask again, or ask it to do it without that.", ai=ai.PROVIDERS["gemini"]["name"], tools=names)  # noqa: E501
@@ -216,7 +216,7 @@ def empty_answer(denied):
 
 class _Agy:
     """Gemini via Antigravity CLI (`agy -p --output-format stream-json`): init (conversation_id), step_update
-    (agent_response med text_delta, tool med tool_info), result (status, response, denied_actions). Provat 19 dec."""
+    (agent_response with text_delta, tool with tool_info), result (status, response, denied_actions). Tested 19 Dec."""
 
     def argv(self, prompt, session, read_only, add_dirs, extra_args, permission_mode, cwd=None):
         a = ["agy", "-p", f"[{panel_note()}]\n\n{prompt}" if not session else prompt,
@@ -263,15 +263,15 @@ RUNNERS = {"claude": _Claude(), "codex": _Codex(), "gemini": _Agy()}
 
 
 class Run:
-    """En körning med den valda AI:n. Callbacks anropas från en tråd – GUI:t lägger dem på huvudtråden.
-    read_only = får läsa men inte ändra (patchrapporten); add_dirs = fler mappar att läsa (och skriva om inte
-    read_only). extra_args = claude-flaggor som ersätter standardspärren (bara claude)."""
+    """A run with the chosen AI. Callbacks are called from a thread – the GUI puts them on the main thread.
+    read_only = may read but not change (the patch report); add_dirs = more folders to read (and write unless
+    read_only). extra_args = claude flags that replace the default block (claude only)."""
 
     def __init__(self, prompt, cwd, session=None, on_text=None, on_tool=None, on_done=None,
                  extra_args=(), permission_mode="auto", read_only=False, add_dirs=()):
         self.provider = ai.load()["provider"]
         self.runner = RUNNERS[self.provider]
-        if isinstance(self.runner, _Agy):   # agy:s regler nämner mapparna (.git i addonen nekas)
+        if isinstance(self.runner, _Agy):   # agy's rules mention the folders (.git in the addon is denied)
             self.args = self.runner.argv(prompt, session, read_only, list(add_dirs), extra_args, permission_mode, cwd)
         else:
             self.args = self.runner.argv(prompt, session, read_only, list(add_dirs), extra_args, permission_mode)
@@ -345,7 +345,7 @@ class Run:
 
 
 def ask_once(prompt, cwd, timeout=240):
-    """Ett enkelt svar (utan verktyg och utan session), t.ex. changelog-utkastet."""
+    """A simple answer (without tools and without a session), e.g. the changelog draft."""
     prov = ai.load()["provider"]
     if prov == "codex":
         argv = ["codex", "exec", "--json", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",

@@ -1,9 +1,9 @@
-"""AI-rapporten om en patch: "Be <AI> kolla vad som är ändrat och hur det påverkar mina addons".
+"""The AI report about a patch: "Ask <AI> to check what has changed and how it affects my addons".
 
-Valfri, en körning för alla addons (patchrutans knapp). Skriptkollen (apicheck.py) ger fakta – det här är för
-det kod inte ser: ändrade argument, secret values, beteende. AI:n läser addonsen (add_dirs) men får inte ändra
-något (claude_run.Run read_only). Sista raden `AFFECTED: a, b` styr vilka addons rättningen körs för.
-Sparas i `state/patchreport.json` {interface, text, affected, time, error}.
+Optional, one run for all addons (the patch box's button). The script check (apicheck.py) gives facts – this is for
+what code cannot see: changed arguments, secret values, behaviour. The AI reads the addons (add_dirs) but may not change
+anything (claude_run.Run read_only). The last line `AFFECTED: a, b` decides which addons the fix runs for.
+Saved in `state/patchreport.json` {interface, text, affected, time, error}.
 """
 import json
 import os
@@ -31,7 +31,7 @@ def save(d):
 
 
 def prompt(addons, version, interface, check):
-    """Uppgiften (på engelska; svaret kommer på användarens språk via claude_run.panel_note)."""
+    """The task (in English; the answer comes in the user's language via claude_run.panel_note)."""
     prev = (check or {}).get("previous")
     rows = []
     for a in addons:
@@ -59,7 +59,7 @@ def prompt(addons, version, interface, check):
 
 
 def affected(text, names):
-    """Addon-namnen på AFFECTED-raden (bara de som finns), eller None om raden saknas."""
+    """The addon names on the AFFECTED line (only those that exist), or None if the line is missing."""
     m = None
     for m in AFFECTED_RE.finditer(text or ""):
         pass
@@ -70,7 +70,7 @@ def affected(text, names):
 
 
 def body(text):
-    """Rapporten utan AFFECTED-raden."""
+    """The report without the AFFECTED line."""
     return AFFECTED_RE.sub("", text or "").strip()
 
 

@@ -1,9 +1,9 @@
-"""Språket i GoblinAddon: texterna i koden är på engelska, översättningarna ligger i lang/<språk>.json
-(engelsk text → översättning). QML använder vanliga qsTr("…").arg(…) via Translator nedan; Python
-använder t("… {name} …", name=…). En text som saknas i ordlistan visas på engelska.
+"""The language in GoblinAddon: the texts in the code are in English, the translations are in lang/<language>.json
+(English text → translation). QML uses ordinary qsTr("…").arg(…) via Translator below; Python
+uses t("… {name} …", name=…). A text missing from the dictionary is shown in English.
 
-Språket sparas i state/settings.json ("language"). Utan val: svenska om datorn är på svenska, annars
-engelska. Byte gäller direkt (engine.retranslate()); planer och texter från Python nästa gång de räknas ut.
+The language is saved in state/settings.json ("language"). Without a choice: Swedish if the computer is in Swedish, otherwise
+English. A switch applies at once (engine.retranslate()); plans and texts from Python the next time they are computed.
 """
 import json
 import locale
@@ -61,7 +61,7 @@ def _set(lang):
 
 
 def set_language(lang):
-    """Byter och sparar språket (i state/settings.json, där accenten också ligger)."""
+    """Switches and saves the language (in state/settings.json, where the accent is too)."""
     _set(lang)
     s = _settings()
     s["language"] = _lang
@@ -76,13 +76,13 @@ def word(text):
 
 
 def t(text, **kw):
-    """Översatt text; {namn} fylls i med kw."""
+    """Translated text; {name} is filled in from kw."""
     s = word(text)
     return s.format(**kw) if kw else s
 
 
 class Translator(QTranslator):
-    """qsTr() i QML slår upp i samma ordlista."""
+    """qsTr() in QML looks up in the same dictionary."""
 
     def translate(self, context, source, disambiguation=None, n=-1):  # noqa: ARG002
         language()

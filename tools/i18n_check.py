@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Kollar översättningarna: texter i qsTr("…") (qml/) och t/tr/i18n.t("…") (gcpanel/) som saknas i
-gcpanel/lang/sv.json, och rader i sv.json som inte används längre. Kör: tools/i18n_check.py"""
+"""Checks the translations: texts in qsTr("…") (qml/) and t/tr/i18n.t("…") (gcpanel/) that are missing from
+gcpanel/lang/sv.json, and lines in sv.json that are no longer used. Run: tools/i18n_check.py"""
 import glob
 import json
 import os
@@ -11,7 +11,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STR = r'(?:"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\')'
 DYNAMIC = {"Default",
            "These Lua errors came from the game (BugSack) for {name}. Find the cause in the code and fix it. Explain briefly what was wrong.",   # bugs.prompt
-           "The error check (luacheck) reports this in {name}. Fix what is really wrong; an API that no longer exists gets its replacement. If a warning is not a problem, say why and leave the code as it is."}  # wowcheck.prompt   # används via qsTr(variabel) / ai.py-tabellen
+           "The error check (luacheck) reports this in {name}. Fix what is really wrong; an API that no longer exists gets its replacement. If a warning is not a problem, say why and leave the code as it is."}  # wowcheck.prompt   # used via qsTr(variable) / the ai.py table
 PATTERNS = [("qml/*.qml", r"qsTr\(" + STR), ("qml/*.js", r"qsTr\(" + STR),
             ("gcpanel/*.py", r"\b(?:tr|_t|i18n\.t|i18n\.word|t)\(" + STR)]
 
@@ -39,8 +39,8 @@ def main():
     for s, f in missing:
         print(f"saknas  {f}: {s}")
     for s in unused:
-        print(f"oanvänd {s}")
-    print(f"{len(u)} texter, {len(missing)} saknas, {len(unused)} oanvända")
+        print(f"unused {s}")
+    print(f"{len(u)} texts, {len(missing)} missing, {len(unused)} unused")
     return 1 if missing else 0
 
 

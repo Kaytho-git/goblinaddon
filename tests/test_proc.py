@@ -1,4 +1,4 @@
-"""proc.py: att starta CLI-programmen på Linux och Windows. Windows låtsas (sys.platform byts ut)."""
+"""proc.py: starting the CLI programs on Linux and Windows. Windows is faked (sys.platform is swapped out)."""
 import os
 import subprocess
 
@@ -6,7 +6,7 @@ import pytest
 
 from gcpanel import proc
 
-# så som npm (cmd-shim) skriver claude.cmd
+# the way npm (cmd-shim) writes claude.cmd
 NPM_SHIM = r'''@ECHO off
 GOTO start
 :find_dp0
@@ -29,7 +29,7 @@ endLocal & goto #_undefined_# 2>NUL || title %COMSPEC% & "%_prog%"  "%dp0%\node_
 
 @pytest.fixture
 def win(monkeypatch, tmp_path):
-    """Låtsas-Windows: which() hittar det som ligger i tmp_path/bin (namn med ändelse)."""
+    """Fake Windows: which() finds what is in tmp_path/bin (names with extension)."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     monkeypatch.setattr(proc.sys, "platform", "win32")
@@ -121,5 +121,5 @@ def test_kill_real_process_linux(monkeypatch):
     p = subprocess.Popen(["sleep", "30"])
     proc.kill(p)
     assert p.wait(timeout=5) != 0
-    proc.kill(p)   # redan slut: inget händer
+    proc.kill(p)   # already finished: nothing happens
     proc.kill(None)
