@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="../../releases/latest"><b>Download</b></a> ·
-  Windows · macOS · Linux
+  Windows · macOS (Apple silicon) · Linux
 </p>
 
 ![GoblinAddon overview](.github/screenshots/overview.png)
@@ -53,7 +53,7 @@
 Download the zip for your system from the [latest release](../../releases/latest) – the release page has step-by-step instructions for each system.
 
 - **Windows:** unzip and start `GoblinAddon.exe`.
-- **macOS** (Apple silicon): unzip and drag `GoblinAddon.app` to Applications. The app isn't signed by Apple, so the first time use *System Settings → Privacy & Security → Open Anyway*.
+- **macOS** (Apple silicon, M1 and later – Intel Macs are not supported): unzip and drag `GoblinAddon.app` to Applications. The app isn't signed by Apple, so the first time use *System Settings → Privacy & Security → Open Anyway*.
 - **Linux:** `tar xzf GoblinAddon-linux.tar.gz` and start `GoblinAddon/GoblinAddon`.
 
 On first start a short guide asks for your WoW folder and work folder, and checks that `git`, `gh` (GitHub CLI) and an AI CLI (`claude`, `codex` or `gemini`) are signed in.

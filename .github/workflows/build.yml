@@ -18,8 +18,8 @@ jobs:
   test:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
       - run: sudo apt-get update && sudo apt-get install -y libegl1 libgl1 libxkbcommon0   # PySide6 laddas i testerna
       - run: pip install -r requirements.txt pytest
@@ -38,8 +38,8 @@ jobs:
     defaults:
       run: { shell: bash }
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with: { python-version: "3.13" }
       - name: Linux-biblioteken som Qt behöver för att starta (bara för provet)
         if: runner.os == 'Linux'
@@ -79,7 +79,7 @@ jobs:
           python -c "import os, subprocess; subprocess.run([os.environ['APP']], timeout=120)" || true   # Mac har ingen timeout
           test -s "$GOBLINADDON_SHOT"
           python -c "import os; from PIL import Image; im=Image.open(os.environ['GOBLINADDON_SHOT']).convert('RGB'); n=len(set(im.getdata())); print(n,'färger'); assert n>200, 'tom bild'"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: provbild-${{ matrix.name }}
           path: prov-${{ matrix.name }}.png
@@ -94,7 +94,7 @@ jobs:
           esac
           ls -la "$PKG"
           echo "PKG=$PKG" >> "$GITHUB_ENV"   # gäller först i nästa steg
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: GoblinAddon-${{ matrix.name }}
           path: ${{ env.PKG }}
@@ -105,19 +105,19 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with: { fetch-depth: 0 }   # hela historiken: commits sedan förra app-v-taggen
       - name: Vad som är nytt (commit-rubrikerna sedan förra releasen – visas i programmets uppdateringsruta)
         run: |
           prev=$(git describe --tags --abbrev=0 --match 'app-v*' "${GITHUB_REF_NAME}^" 2>/dev/null || true)
-          { echo "## Nytt"
+          { echo "## What's new"
             if [ -n "$prev" ]; then git log --no-merges --format='- %s' "$prev..$GITHUB_REF_NAME"
-            else echo "- Första versionen av GoblinAddon som färdigt program för Linux, Windows och Mac."; fi
+            else echo "- First version of GoblinAddon as a ready-to-run app for Windows, macOS and Linux."; fi
             echo
             cat .github/release-install.md   # installationen och varningen första gången (osignerat)
           } > notes.md
           cat notes.md
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with: { pattern: "GoblinAddon-*", merge-multiple: true }
       - env: { GH_TOKEN: "${{ github.token }}" }
         run: gh release create "${{ github.ref_name }}" GoblinAddon-* --repo "${{ github.repository }}" --title "GoblinAddon ${{ github.ref_name }}" --notes-file notes.md
