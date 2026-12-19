@@ -218,6 +218,10 @@ Pop {
                         text: qsTr("Check for updates")
                         onClicked: backend.checkUpdate()
                     }
+                    Btn {   // GitHub-mallen med version och system ifyllda (update.report_url)
+                        text: qsTr("Report a problem …")
+                        onClicked: backend.reportProblem(updCol.u.current || "")
+                    }
                 }
             }
 

@@ -1,0 +1,16 @@
+name: Idea or wish
+description: Something GoblinAddon could do, or do better
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: What are you trying to do with your addon, and what gets in the way today?
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: System (if it matters)
+      placeholder: e.g. Windows 11

@@ -185,3 +185,16 @@ def test_release_text_without_install_part(frozen, monkeypatch):
     monkeypatch.setattr(update, "_api", lambda path: [dict(RELEASES[0], body=body)])
     assert update.INSTALL_MARK in install
     assert update.check()["changes"][0]["body"] == "- Uppdateringsrutan\n- Menyposten"
+
+
+def test_report_url():
+    """Rapportera ett problem: mallen med version, sätt att köra och system – inget annat i länken."""
+    import urllib.parse
+    url = update.report_url("1.2.3")
+    base, query = url.split("?", 1)
+    assert base == f"https://github.com/{update.REPO}/issues/new"
+    q = dict(urllib.parse.parse_qsl(query))
+    assert set(q) == {"template", "version", "os"}
+    assert q["template"] == "bug_report.yml" and q["version"] == "1.2.3 (source code)" and q["os"]
+    tpl = open(os.path.join(os.path.dirname(__file__), "..", ".github", "ISSUE_TEMPLATE", "bug_report.yml")).read()
+    assert "id: version" in tpl and "id: os" in tpl                         # fälten som länken fyller i

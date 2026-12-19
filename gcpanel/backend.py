@@ -343,6 +343,11 @@ class Backend(QObject):
         QTimer.singleShot(8000, self.checkUpdate)
         self._update_timer.start()
 
+    @Slot(str)
+    def reportProblem(self, current):
+        """Rapportera ett problem: mallen på GitHub i webbläsaren, med version och system ifyllda."""
+        QDesktopServices.openUrl(QUrl(update.report_url(current)))
+
     @Property(str, notify=updateChanged)
     def updateInfo(self):
         """JSON: update.check() + checking + version (inställningarna, rutan Uppdatering)."""
@@ -921,8 +926,8 @@ class Backend(QObject):
                     plan = importer.plan(self.reg, getattr(self, "_import_scan", None) or {"addons": []},
                                          p.get("repos") or [])
                     a = importer.Target
-                elif kind == "curseforge":   # token bara i minnet (planens steg), aldrig i loggen eller en fil
-                    plan = curseforge.plan(addon, p.get("project", ""), p.get("token", ""))
+                elif kind == "curseforge":   # token går aldrig genom programmet (användaren lägger in den på GitHub)
+                    plan = curseforge.plan(addon, p.get("project", ""))
                     a = addon
                 elif kind == "dropunreleased":
                     plan = dropunreleased.plan(addon)
@@ -998,6 +1003,14 @@ class Backend(QObject):
         a = self._addon(name)
         return json.dumps(tocedit.add_info(a, tocedit.clean_rel(rel)) if a else {"tocs": [], "error": "no addon"},
                           ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def curseforgeInfo(self, name):
+        """CurseForge-guiden: repots sida på GitHub för en ny hemlighet och hemlighetens namn."""
+        a = self._addon(name)
+        repo = a.repo if a else ""
+        return json.dumps({"repo": repo, "secret": curseforge.SECRET,
+                           "url": curseforge.secret_url(repo) if repo else ""}, ensure_ascii=False)
 
     @Slot(str, result=str)
     def pushInfo(self, name):

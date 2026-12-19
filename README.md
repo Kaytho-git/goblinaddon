@@ -41,7 +41,7 @@
 
 **Release**
 - Push and Release show exactly what will happen before anything runs: version bump, changelog entry (with an AI draft), commit, tag and push.
-- A tag starts the addon's own release workflow and uploads to CurseForge. A built-in guide sets that up once: paste the CurseForge project ID and API token, and GoblinAddon adds the workflow and stores the token as a secret in your GitHub repo.
+- A tag starts the addon's own release workflow and uploads to CurseForge. A built-in guide sets that up once: you add the CurseForge API token yourself as a secret on GitHub (the guide opens the right page), enter the project ID, and GoblinAddon adds the workflow.
 - Keys stay out: Push and Save version stop if a file would commit something that looks like a key or password (GitHub, OpenAI, Anthropic or Google tokens, private keys, lines like `api_key = "…"`, `.env` files …) – the key itself is never shown.
 - New addon: folder, toc, Lua, short AI rules (`AGENTS.md`) with the details in `docs/notes.md`, git and a private GitHub repo in one step. Import your existing addons from GitHub.
 - Back to an older version from *Commits*: the files become as they were, nothing is rewritten – you save it like any change.
@@ -110,7 +110,7 @@ You can connect GitHub later from *Settings*. The choice applies to new addons. 
 - Your addons, chats, settings and logins stay on your own computer.
 - When you chat, your messages and the addon's files go **directly from your computer to the AI you chose**, through its own tool and under your own account and that provider's terms. That's the only AI traffic there is, and only when you use it.
 - Push and Release go to **your own** GitHub repositories with your own `gh` login.
-- The CurseForge API token goes straight from the guide to your GitHub repository as an encrypted [Actions secret](https://docs.github.com/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions) (`CF_API_KEY`). GoblinAddon never writes it to a file or a log, and GitHub never shows it again – not even to you. Only workflows in that repository can use it.
+- GoblinAddon never sees your CurseForge API token. You paste it yourself on GitHub as an encrypted [Actions secret](https://docs.github.com/actions/security-for-github-actions/security-guides/using-secrets-in-github-actions) (`CF_API_KEY`); GoblinAddon only checks that the name is there (`gh secret list` shows names, never values). GitHub never shows the token again – not even to you – and only workflows in that repository can use it.
 - The only other things GoblinAddon downloads are public files: the WoW API lists from GitHub ([Ketho/BlizzardInterfaceResources](https://github.com/Ketho/BlizzardInterfaceResources), [Gethe/wow-ui-source](https://github.com/Gethe/wow-ui-source)) and the check for a new version of GoblinAddon on GitHub's releases page.
 
 ### From source
@@ -127,6 +127,10 @@ Tests: `pip install pytest && python3 -m pytest tests/`
 GoblinAddon changes your addons only through git and its own plans: every action is worked out first, shown to you, and then done exactly as shown. Your files, settings and AI logins stay on your own computer.
 
 Built with Python 3 and PySide6/QML. Bundled: [luacheck](https://github.com/lunarmodules/luacheck) and [argparse](https://github.com/mpeterv/argparse) (MIT), [Monaco Editor](https://github.com/microsoft/monaco-editor) (MIT), the fonts [IBM Plex](https://github.com/IBM/plex) and [Chakra Petch](https://github.com/m4rc1e/Chakra-Petch) (SIL Open Font License).
+
+## Report a problem
+
+**Settings → Report a problem** opens a [bug report](https://github.com/Kaytho-git/goblinaddon/issues/new?template=bug_report.yml) on GitHub with your GoblinAddon version and system filled in – nothing else is sent. Ideas and wishes are welcome too: [Issues](https://github.com/Kaytho-git/goblinaddon/issues/new/choose).
 
 ## License
 

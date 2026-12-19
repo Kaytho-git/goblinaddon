@@ -1,14 +1,13 @@
 """CurseForge-guiden: släpp till CurseForge för en addon som har ett GitHub-repo men inget släpp ännu, som en
 release.Plan (visas före OK, gör sedan exakt det).
 
-Användaren skapar projektet och en API-token på CurseForge (texten i PlanPop säger hur) och klistrar in
-projekt-id och token. Planen:
+Användaren skapar projektet och en API-token på CurseForge och lägger själv in token som hemligheten
+CF_API_KEY på GitHub (texten i PlanPop säger hur, med länk till repots sida för hemligheter). GoblinAddon tar
+aldrig emot token: planen kollar bara med `gh secret list` (visar namnen, aldrig värdena) att den finns, och
+stoppar annars. Planen:
   - skriver `.github/workflows/release.yml` (en tagg = toc:ns ## Version → BigWigs packager laddar upp) och
     `.pkgmeta` (vad som inte följer med zippen: AI-filerna, docs, README …),
-  - först token som hemligheten CF_API_KEY i repot (`gh secret set`, token via stdin – syns aldrig i planen,
-    i kommandoraden, i loggen eller i en fil) och en kontroll med `gh secret list` att den finns; misslyckas det
-    har inget annat ändrats,
-  - committar sedan bara de två filerna och pushar,
+  - committar bara de två filerna och pushar,
   - sist registret: release = true, taggen = toc-versionen (som KeystoneDisplay).
 Efter det fungerar Släpp-knappen som för de andra addonsen.
 """
@@ -17,7 +16,7 @@ import os
 import re
 import subprocess
 
-from . import gitinfo, newaddon, proc, registry, release, toc
+from . import gitinfo, proc, registry, release, toc
 from .i18n import t as tr
 from .removeaddon import entry_spans
 
@@ -113,25 +112,24 @@ def _toc_title(addon, toc_file):
     return title.replace('"', "").replace("$", "").replace("`", "") or addon.name
 
 
-def step_secret(repo, token):
-    """Python-steg: token som hemligheten CF_API_KEY i repot. Via stdin, aldrig i kommandoraden eller en fil."""
-    def run():
-        try:
-            r = subprocess.run(proc.resolve(["gh", "secret", "set", "CF_API_KEY", "--repo", repo]), input=token,
-                               capture_output=True, env=gitinfo.ENV, timeout=60, **proc.kwargs())
-        except (subprocess.SubprocessError, RuntimeError) as e:   # timeout, programmet kan inte köras
-            raise OSError(str(e)) from e
-        if r.returncode != 0:
-            raise OSError((r.stderr or r.stdout or "gh secret set").strip().replace(token, "***"))
-        # finns den verkligen? (gh secret list visar bara namnen, aldrig värdena)
-        try:
-            r = subprocess.run(proc.resolve(["gh", "secret", "list", "--repo", repo]), capture_output=True,
-                               env=gitinfo.ENV, timeout=60, **proc.kwargs())
-        except (subprocess.SubprocessError, RuntimeError) as e:
-            raise OSError(str(e)) from e
-        if r.returncode != 0 or not any(ln.split()[:1] == ["CF_API_KEY"] for ln in r.stdout.splitlines()):
-            raise OSError(tr("GitHub does not list the secret CF_API_KEY afterwards – nothing else was changed."))
-    return run
+SECRET = "CF_API_KEY"
+
+
+def secret_url(repo):
+    """Sidan på GitHub där användaren själv lägger in token som en ny hemlighet."""
+    return f"https://github.com/{repo}/settings/secrets/actions/new"
+
+
+def secret_listed(repo):
+    """True/False: finns hemligheten CF_API_KEY i repot? None = gick inte att kolla. Bara namnen läses."""
+    try:
+        r = subprocess.run(proc.resolve(["gh", "secret", "list", "--repo", repo]), capture_output=True,
+                           env=gitinfo.ENV, timeout=60, **proc.kwargs())
+    except (subprocess.SubprocessError, RuntimeError, OSError):   # timeout, programmet kan inte köras
+        return None
+    if r.returncode != 0:
+        return None
+    return any(ln.split()[:1] == [SECRET] for ln in (r.stdout or "").splitlines())
 
 
 def step_registry(name, changes, expected):
@@ -145,9 +143,9 @@ def step_registry(name, changes, expected):
     return run
 
 
-def plan(addon, project_id, token):
-    """Plan. Inget ändras här, och token syns inte i planen."""
-    project_id, token = (project_id or "").strip(), (token or "").strip()
+def plan(addon, project_id):
+    """Plan. Inget ändras här (gh secret list läser bara namnen)."""
+    project_id = (project_id or "").strip()
     p = release.Plan(tr("Release {name} to CurseForge – set up", name=addon.name))
     p.reload = True
     if addon.release:
@@ -158,8 +156,6 @@ def plan(addon, project_id, token):
         return p
     if not PROJECT_RE.match(project_id):
         p.blockers.append(tr("The project ID is a number – it is on the project's page on CurseForge."))
-    if len(token) < 20 or any(c.isspace() for c in token):
-        p.blockers.append(tr("Paste the API token from CurseForge (a long code without spaces)."))
     toc_file = addon.toc[0] if addon.toc else None
     version = None
     if toc_file:
@@ -175,6 +171,10 @@ def plan(addon, project_id, token):
             p.blockers.append(tr("{file} already exists – this guide does not overwrite it.", file=rel))
     if p.blockers:
         return p
+    listed = secret_listed(addon.repo)
+    if listed is False:
+        p.blockers.append(tr("GitHub does not have the secret {secret} in {repo} yet – add it (step 3), then show it again.", secret=SECRET, repo=addon.repo))  # noqa: E501
+        return p
     title = _toc_title(addon, toc_file)
     p.files = {WORKFLOW: ("", workflow_text(toc_file, title, project_id)), PKGMETA: ("", pkgmeta_text(addon.name))}
     g = lambda *a: release._git(addon, *a)  # noqa: E731
@@ -182,12 +182,12 @@ def plan(addon, project_id, token):
         reg_text = f.read()
     changes = {"release": True, "tag_prefix": "", "version_in_toc": True}
     p.notes += [
-        tr("CurseForge project: {id}. The token is stored as the secret CF_API_KEY in {repo} – it is not shown here and is not saved anywhere else.", id=project_id, repo=addon.repo),  # noqa: E501
+        tr("CurseForge project: {id}.", id=project_id),
+        tr("The secret {secret} is in {repo} – GoblinAddon only sees its name, never the token.", secret=SECRET, repo=addon.repo)  # noqa: E501
+        if listed else tr("Could not check the secret {secret} in {repo} (gh secret list). Release fails until it is there.", secret=SECRET, repo=addon.repo),  # noqa: E501
         tr("After this, Release makes a tag from the toc version ({version} now) and GitHub uploads it to CurseForge.", version=version),  # noqa: E501
         tr("Only the two new files are committed – other changes stay as they are."),
     ]
-    # token först: misslyckas den har inget annat ändrats och guiden kan köras igen
-    p.first.append((tr("Store the token as the secret CF_API_KEY in {repo}", repo=addon.repo), step_secret(addon.repo, token)))
     p.commands += [
         (tr("Add the two files"), g("add", "--", WORKFLOW, PKGMETA)),
         ("Commit: Release to CurseForge on tags", g("commit", "-m", "Release to CurseForge on tags", "--", WORKFLOW, PKGMETA)),

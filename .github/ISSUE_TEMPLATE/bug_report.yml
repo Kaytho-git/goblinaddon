@@ -1,0 +1,52 @@
+name: Bug report
+description: Something in GoblinAddon does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting! **Settings → Report a problem** in GoblinAddon fills in version and system for you.
+        Never paste tokens, passwords or API keys here – this page is public.
+  - type: input
+    id: version
+    attributes:
+      label: GoblinAddon version
+      description: Settings → Version, and whether you run the downloaded program or the source code
+      placeholder: e.g. 1.0.0 (downloaded program)
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: System
+      description: Windows, macOS or Linux, and which version
+      placeholder: e.g. Windows 11, macOS 15 (Apple chip), Fedora 45
+    validations:
+      required: true
+  - type: dropdown
+    id: ai
+    attributes:
+      label: AI
+      options:
+        - Claude
+        - ChatGPT (Codex)
+        - Gemini
+        - No AI
+        - Not related to the AI
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What did you do, what did you expect, and what happened instead?
+      placeholder: |
+        1. Opened …
+        2. Pressed …
+        3. Expected … but …
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Error text or screenshot
+      description: The message GoblinAddon showed, if any. Screenshots can be dragged in here.
+      render: text

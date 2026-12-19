@@ -72,12 +72,13 @@ Pop {
         delBox.checked = false;
         msgField.text = "";
         draft.text = "";
-        for (const f of [nameField, titleField, notesField, slugField, fileField, cfProject, cfToken])
+        for (const f of [nameField, titleField, notesField, slugField, fileField, cfProject])
             f.text = "";
         addToc = true;
         addTocSet = false;
         info = k === "push" ? JSON.parse(backend.pushInfo(n)) : k === "release" ? JSON.parse(backend.releaseInfo(n))
-             : k === "tocadd" ? JSON.parse(backend.tocAddInfo(n, file)) : ({});
+             : k === "tocadd" ? JSON.parse(backend.tocAddInfo(n, file))
+             : k === "curseforge" ? JSON.parse(backend.curseforgeInfo(n)) : ({});
         open();
         if (k === "push") {
             commitBox.checked = info.commit;
@@ -126,7 +127,7 @@ Pop {
         if (kind === "rollback")
             return { "sha": file };
         if (kind === "curseforge")
-            return { "project": cfProject.text, "token": cfToken.text };
+            return { "project": cfProject.text };
         if (kind === "newfile")
             return { "file": newPath(), "addToc": addToc, "toc": tocInfo ? tocInfo.toc : "", "after": after };
         return { "name": nameField.text, "title": titleField.text, "notes": notesField.text, "slug": slugField.text,
@@ -503,12 +504,26 @@ Pop {
                 onLinkActivated: (url) => Qt.openUrlExternally(url)
                 text: qsTr("<b>1.</b> Create the project on <a href=\"https://www.curseforge.com/\">CurseForge</a> (Create a project → World of Warcraft → Addons). When it is created, the <b>Project ID</b> is on the project's page under About.")
                       + "<br>" + qsTr("<b>2.</b> Create an API token: CurseForge for Authors → your avatar → <b>API tokens</b> → Generate. Copy it.")
-                      + "<br>" + qsTr("<b>3.</b> Paste both here. The token goes straight to your GitHub repo as a secret – GoblinAddon does not save it.")
+                      + "<br>" + qsTr("<b>3.</b> Add the token yourself on GitHub as a new secret (button below): name <b>%1</b>, paste the token as the value, Add secret. GoblinAddon never sees the token – it only checks that the name is there.").arg(pp.info.secret || "CF_API_KEY")
                 linkColor: accent.color
                 color: "#B7C1D0"
                 font.family: "IBM Plex Sans"
                 font.pixelSize: G.Type.small
                 lineHeight: 1.25
+            }
+            Row {
+                spacing: 8
+                Btn {
+                    soft: true
+                    text: qsTr("Open GitHub")
+                    enabled: !!pp.info.url
+                    onClicked: Qt.openUrlExternally(pp.info.url)
+                }
+                Btn {
+                    soft: true
+                    text: qsTr("Copy the name %1").arg(pp.info.secret || "CF_API_KEY")
+                    onClicked: backend.copyText(pp.info.secret || "CF_API_KEY")
+                }
             }
             Grid {
                 columns: 2
@@ -517,8 +532,6 @@ Pop {
                 width: parent.width
                 Label { height: 40; verticalAlignment: Text.AlignVCenter; text: qsTr("Project ID") }
                 Field { id: cfProject; width: form.width - 120; hint: qsTr("e.g. 1234567") }
-                Label { height: 40; verticalAlignment: Text.AlignVCenter; text: qsTr("API token") }
-                Field { id: cfToken; width: form.width - 120; echoMode: TextInput.Password; hint: qsTr("Paste the token (it is not shown)") }
             }
         }
 

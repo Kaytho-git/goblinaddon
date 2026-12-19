@@ -12,10 +12,12 @@ check() ändrar ingenting (fetch uppdaterar bara origin/…, inte filerna).
 """
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 
 from . import gitinfo, proc, release
@@ -181,3 +183,28 @@ def check():
         return check_git()
     except (OSError, subprocess.SubprocessError) as e:
         return {"kind": "error", "available": False, "changes": [], "error": str(e), "current": ""}
+
+
+def system_text():
+    """Systemet för en felrapport, t.ex. "Windows 11", "macOS 15.2 (Apple chip)", "Fedora Linux 45"."""
+    try:
+        if sys.platform == "darwin":
+            chip = "Apple chip" if platform.machine() == "arm64" else "Intel"
+            return f"macOS {platform.mac_ver()[0]} ({chip})".replace("  ", " ")
+        if sys.platform == "win32":
+            build = sys.getwindowsversion().build
+            return f"Windows {'11' if build >= 22000 else platform.release()} (build {build})"
+        try:
+            name = platform.freedesktop_os_release().get("PRETTY_NAME") or ""
+            return name if "linux" in name.lower() else f"Linux ({name or platform.release()})"
+        except OSError:
+            return "Linux"
+    except Exception:   # aldrig fel i en felrapport
+        return platform.platform()
+
+
+def report_url(current):
+    """Mallen för felrapporter på GitHub med version, sätt att köra och systemet ifyllda (inget annat skickas)."""
+    how = "downloaded program" if frozen() else "source code"
+    q = {"template": "bug_report.yml", "version": f"{current or '?'} ({how})", "os": system_text()}
+    return f"https://github.com/{REPO}/issues/new?" + urllib.parse.urlencode(q)
