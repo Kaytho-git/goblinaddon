@@ -34,6 +34,7 @@
 - The editor uses it for completion (`C_Item.`, `frame:`, events in `RegisterEvent("…")`, frame types in `CreateFrame("…")`), hover documentation and parameter help.
 - It marks calls that would fail in the game: functions and frame types that don't exist, old names, and plain functions that moved into a `C_` namespace.
 - On patch day it is compared with the previous patch to find exactly what was removed – and which of your addons use it.
+- The AI in the chat looks things up in it too (signatures, event payloads, old name → new) instead of searching the web: a few lines per lookup instead of whole web pages, so it uses less of your AI plan – and it matches the patch you actually play.
 
 **Patch day**
 - Notices a new game build and checks every addon against the new API: removed functions, old names, and plain functions that are now namespaced.

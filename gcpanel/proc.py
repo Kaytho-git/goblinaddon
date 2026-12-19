@@ -13,6 +13,7 @@ On Linux and Mac nothing changes except UTF-8: argv runs as it is.
 """
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -98,6 +99,21 @@ def luacheck_argv():
     if not has_lupa() and shutil.which("luacheck"):
         return ["luacheck"]
     return [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "luacheck_run.py")]
+
+
+def api_argv():
+    """The command the AI runs to look up WoW's API (apilookup.py via goblinaddon.py --api): the program itself when
+    prebuilt, otherwise this Python with goblinaddon.py – the same on every system."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--api"]
+    return [sys.executable, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "goblinaddon.py"), "--api"]
+
+
+def api_command():
+    """api_argv() as one command line for the AI's shell (quoted when a path has spaces)."""
+    if sys.platform == "win32":
+        return subprocess.list2cmdline(api_argv())
+    return shlex.join(api_argv())
 
 
 MAC_PATHS = ("/opt/homebrew/bin", "/usr/local/bin", "~/.local/bin", "~/.npm-global/bin", "~/.volta/bin",

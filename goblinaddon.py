@@ -11,6 +11,9 @@ import sys
 if __name__ == "__main__" and sys.argv[1:2] == ["--luacheck"]:   # prebuilt program: the bundled luacheck
     from gcpanel import luacheck_run   # (proc.luacheck_argv) – before Qt, so that it starts quickly
     luacheck_run.run(sys.argv[2:])
+if __name__ == "__main__" and sys.argv[1:2] == ["--api"]:   # WoW's API for the AI in the chat (proc.api_argv)
+    from gcpanel import apilookup   # before Qt: a short answer, quickly
+    apilookup.main(sys.argv[2:])
 
 from gcpanel import proc  # noqa: E402
 

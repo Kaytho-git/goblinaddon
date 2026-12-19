@@ -9,6 +9,9 @@ the repo's own rules (CLAUDE.md / AGENTS.md / GEMINI.md) apply. The block agains
 - gemini (agy): --mode accept-edits + --sandbox (shells may only write in the addon and /tmp) + rules in --settings:
   read commands allowed, git writes and .git denied (AGY_DENY; denied even in the middle of a chain, tested 19 Dec).
   A command without a rule cannot be approved without a terminal: agy then often ends without an answer (empty_answer).
+WoW's API: the system text tells every AI to look names up with `goblinaddon.py --api` (apilookup.py, proc.api_command)
+instead of searching the web; claude --allowedTools and agy's allow list permit exactly that command (codex's sandbox may
+read and run it). agy's sandbox cannot see GoblinAddon's folder, so agy runs it outside the sandbox (AGY_API_NOTE).
 Windows: the programs are started via proc (npm's .cmd runs with node, UTF-8, no console window, Stop takes the whole tree),
 and a prompt that is too long for the command line is sent via stdin (_stdin_prompt).
 The name claude_run remains from when there was only Claude.
@@ -33,7 +36,11 @@ def panel_note():
             "follow the repo's own rules (AGENTS.md / CLAUDE.md), except: never commit, push or tag, even if the "
             "repo's rules say so. Leave your changes uncommitted; the user reviews the diff and "
             "commits/pushes/releases from the app. Details about the addon, if the rules point to a notes file "
-            "(e.g. docs/notes.md): search it with grep for the heading you need and read only that section.")
+            "(e.g. docs/notes.md): search it with grep for the heading you need and read only that section. "
+            f"WoW API: before using a WoW function, event, frame type or method you are not sure of, look it up "
+            f"locally instead of searching the web: `{proc.api_command()} NAME [NAME ...]` (exact names, e.g. "
+            "C_Container.GetContainerItemInfo BAG_UPDATE Button Frame:SetPoint), or with --search WORD. It answers "
+            "from the game's current API (signature, payload, old name -> new).")
 
 
 NO_TAG = ["Bash(git tag:*)"]  # a tag = upload to CurseForge: only via the panel's Release
@@ -130,7 +137,8 @@ def _start_error(cli, e):
 class _Claude:
     def argv(self, prompt, session, read_only, add_dirs, extra_args, permission_mode):
         a = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
-             "--permission-mode", permission_mode, "--append-system-prompt", panel_note(), *ai.cli_args()]
+             "--permission-mode", permission_mode, "--append-system-prompt", panel_note(), *ai.cli_args(),
+             "--allowedTools", f"Bash({proc.api_command()}:*)"]   # the WoW API lookup (apilookup.py)
         if add_dirs:
             a += ["--add-dir", *add_dirs]
         a += list(extra_args) or (READ_ONLY_CLAUDE if read_only else NO_GIT_WRITES)
@@ -194,6 +202,10 @@ AGY_DENY = ["git commit", "git push", "git tag", "git add", "git reset", "git re
             "git clean", "git checkout", "git restore", "git rm"]   # commit/push/tag only from the app
 
 
+# the sandbox cannot see GoblinAddon's folder: the lookup (allowed in agy_settings, it only reads) runs outside it
+AGY_API_NOTE = " Run that WoW API lookup with BypassSandbox set to true (it is allowed and only reads)."
+
+
 def agy_settings(cwd, add_dirs=(), read_only=False, tools=True):
     """The rules for `agy --settings` (apply only to the run, not saved)."""
     deny = [f"command({c})" for c in AGY_DENY]
@@ -202,7 +214,7 @@ def agy_settings(cwd, add_dirs=(), read_only=False, tools=True):
         deny.append("write_file(*)")
     if not tools:
         deny.append("command(*)")
-    allow = [f"command({c})" for c in AGY_ALLOW] if tools else []
+    allow = [f"command({c})" for c in (*AGY_ALLOW, proc.api_command())] if tools else []   # + the WoW API lookup
     return json.dumps({"permissions": {"allow": allow, "deny": deny}})
 
 
@@ -219,7 +231,8 @@ class _Agy:
     (agent_response with text_delta, tool with tool_info), result (status, response, denied_actions). Tested 19 Dec."""
 
     def argv(self, prompt, session, read_only, add_dirs, extra_args, permission_mode, cwd=None):
-        a = ["agy", "-p", f"[{panel_note()}]\n\n{prompt}" if not session else prompt,
+        note = panel_note() + AGY_API_NOTE
+        a = ["agy", "-p", f"[{note}]\n\n{prompt}" if not session else prompt,
              "--output-format", "stream-json", "--mode", "default" if read_only else "accept-edits", "--sandbox",
              "--settings", agy_settings(cwd, add_dirs, read_only), *ai.cli_args()]
         for d in add_dirs or ():
