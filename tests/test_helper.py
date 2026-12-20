@@ -1,6 +1,7 @@
 """The helper addon (helper.py): optional install/update/remove as plans in its own AddOns folder only, and bugs.py
 reads its SavedVariables like BugGrabber's."""
 import os
+import re
 
 from conftest import write
 
@@ -17,8 +18,8 @@ def test_render_fills_everything():
     files = helper.render(120107)
     assert set(files) == {"!GoblinAddon_Helper.toc", "Helper.lua"}
     for text in files.values():
-        assert "{" not in "".join(l for l in text.splitlines() if not l.lstrip().startswith("--")
-                                  and "{}" not in l and "{ " not in l and "= {" not in l)
+        code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("--"))
+        assert not re.search(r"\{[A-Z_]+\}", code)   # every placeholder filled in
     assert "## Interface: 120107" in files["!GoblinAddon_Helper.toc"]
     assert "## SavedVariables: GoblinAddonHelperDB" in files["!GoblinAddon_Helper.toc"]
     assert '"new Lua error in %s' in files["Helper.lua"]
@@ -79,3 +80,26 @@ def test_bugs_reads_the_helper(tmp_path):
     errs = bugs.load(root)
     assert [e["message"] for e in errs] == ["Interface/AddOns/Bar/b.lua:1: x", "Interface/AddOns/Foo/a.lua:3: boom"]
     assert len(bugs.stamp(root)) == 2
+
+
+def test_log_per_addon_and_clear(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    root = _wow(tmp_path)
+    monkeypatch.setattr(bugs, "LOG_SEEN", str(tmp_path / "log.json"))
+    sv = os.path.join(root, setup.FLAVOR, "WTF", "Account", "ACC", "SavedVariables")
+    write(os.path.join(sv, "!GoblinAddon_Helper.lua"),
+          'GoblinAddonHelperDB = {\n["logSeq"] = 3,\n["log"] = {\n'
+          '{\n["n"] = 1,\n["time"] = 1700000000,\n["addon"] = "Foo",\n["file"] = "Core.lua",\n["line"] = 12,\n'
+          '["text"] = "hp 42",\n},\n'
+          '{\n["n"] = 2,\n["time"] = 1700000001,\n["addon"] = "Other",\n["text"] = "not ours",\n},\n'
+          '{\n["n"] = 3,\n["time"] = 1700000001,\n["addon"] = "Foo",\n["text"] = "second \\"quoted\\"",\n},\n'
+          '},\n}\n')
+    foo = SimpleNamespace(name="Foo", toc=["Foo.toc"])
+    logs = bugs.logs_per_addon(root, [foo])
+    assert list(logs) == ["Foo"]
+    assert [e["text"] for e in logs["Foo"]] == ['second "quoted"', "hp 42"]   # newest first
+    assert logs["Foo"][1]["file"] == "Foo/Core.lua" and logs["Foo"][1]["line"] == 12
+    assert "Foo/Core.lua:12  hp 42" in bugs.log_prompt("Foo", logs["Foo"])
+    bugs.dismiss("Foo", 3, bugs.LOG_SEEN)
+    assert bugs.logs_per_addon(root, [foo]) == {}
+    assert bugs.load(root) == []   # the log is not errors

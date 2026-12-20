@@ -234,9 +234,9 @@ Pop {
                 visible: set.helperS.status !== undefined && set.helperS.status !== "nowow"
                 Heading {
                     title: qsTr("Lua errors from the game")
-                    desc: (set.helperS.status === "current" ? qsTr("The GoblinAddon helper is installed. It catches the game's Lua errors and writes a line in the chat when one happens; GoblinAddon shows them after /reload.")
+                    desc: (set.helperS.status === "current" ? qsTr("The GoblinAddon helper is installed. It catches the game's Lua errors and writes a line in the chat when one happens; GoblinAddon shows them after /reload. Your addons can also write to a debug log with GoblinAddon_Log(...).")
                            : set.helperS.status === "outdated" ? qsTr("The GoblinAddon helper is installed, but a newer one is available.")
-                           : qsTr("Optional: a small helper addon catches the game's Lua errors and writes a line in the chat when one happens; GoblinAddon shows them after /reload. Not needed if you have BugSack. Nothing is installed unless you choose to."))
+                           : qsTr("Optional: a small helper addon catches the game's Lua errors and writes a line in the chat when one happens (not needed if you have BugSack), and gives your addons a debug log, GoblinAddon_Log(...). GoblinAddon shows both after /reload. Nothing is installed unless you choose to."))
                           + (set.helperS.buggrabber ? " " + qsTr("BugSack is installed – GoblinAddon already reads its errors.") : "")
                 }
                 Row {

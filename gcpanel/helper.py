@@ -1,7 +1,8 @@
-"""The helper addon (!GoblinAddon_Helper, Dec 2026): a small addon that comes with GoblinAddon and catches the game's
-Lua errors for those who do not have BugSack/BugGrabber. It saves them in its SavedVariables (GoblinAddonHelperDB,
-the same form as BugGrabberDB) and prints a short line in the chat; bugs.py reads the file like BugGrabber's.
-With BugGrabber installed the helper does nothing (BugGrabber catches the errors, GoblinAddon reads its file).
+"""The helper addon (!GoblinAddon_Helper, Dec 2026): a small, optional addon that comes with GoblinAddon.
+- It catches the game's Lua errors for those who do not have BugSack/BugGrabber: its SavedVariables (GoblinAddonHelperDB,
+  the same form as BugGrabberDB) and a short line in the chat; bugs.py reads the file like BugGrabber's. With BugGrabber
+  installed it leaves the errors to BugGrabber (GoblinAddon reads that file).
+- The debug log, always: GoblinAddon_Log(...) in the user's addons → GoblinAddonHelperDB.log (bugs.logs_per_addon).
 
 The source is helper/!GoblinAddon_Helper/; the {…} in it (Interface, the chat texts in the chosen language) are filled
 in when it is installed. Installing, updating and removing are release.Plans: the helper's own folder in AddOns only.
@@ -14,7 +15,7 @@ from .i18n import t as tr
 
 FOLDER = "!GoblinAddon_Helper"
 SV = "GoblinAddonHelperDB"
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 SOURCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "helper", FOLDER)
 
 
@@ -31,6 +32,9 @@ def render(interface):
         "{NOTES}": tr("Catches Lua errors for GoblinAddon when BugSack is not installed."),
         "{ONE}": _lua_str(tr("new Lua error in %s – /reload to see it in GoblinAddon.")),
         "{MANY}": _lua_str(tr("%d new Lua errors – /reload to see them in GoblinAddon.")),
+        "{ERRORS_EMPTY}": _lua_str(tr("No Lua errors saved.")),
+        "{ERRORS_BUGSACK}": _lua_str(tr("BugSack catches the errors – open it with /bugsack.")),
+        "{LOG_EMPTY}": _lua_str(tr("The log is empty. Your addons write to it with GoblinAddon_Log(...).")),
     }
     out = {}
     for name in sorted(os.listdir(SOURCE)):

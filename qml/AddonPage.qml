@@ -31,8 +31,11 @@ Item {
     readonly property var items: S.items(addon, interfaceNo)
     readonly property var sinceSet: addon && addon.sinceTag ? addon.sinceTag.map(c => c[0]) : []
     readonly property var unpushedSet: addon && addon.unpushed ? addon.unpushed.map(c => c[0]) : []
-    // the Lua errors from the game (BugSack, backend.bugs): newest first
+    // the Lua errors from the game (BugSack or the helper addon, backend.bugs): newest first
     readonly property var bugList: (JSON.parse(backend.bugs))[name] || []
+    // the debug log (GoblinAddon_Log in the helper addon, backend.logs): newest first
+    readonly property var logList: (JSON.parse(backend.logs))[name] || []
+    property bool logAll: false
     // what always applies but is nothing to act on
     readonly property var extras: {
         const l = [];
@@ -123,7 +126,7 @@ Item {
         Rectangle {
             id: banner
             anchors { top: bigIcon.bottom; topMargin: 16; left: parent.left; right: parent.right }
-            height: page.items.length || page.extras.length ? bannerCol.height + (page.items.length ? 20 : 4) : 0
+            height: page.items.length || page.extras.length || page.logList.length ? bannerCol.height + (page.items.length ? 20 : 4) : 0
             visible: height > 0
             radius: 6
             color: page.items.length ? "#11161F" : "transparent"
@@ -230,9 +233,54 @@ Item {
                             text: qsTr("Ask %1 to look at it").arg(backend.aiName)
                             onClicked: { backend.bugsAsk(page.name); if (page.canSideChat) page.showSideChat(); else page.tab = "chat"; }
                         }
+                        Btn {   // no AI needed to clear them: the errors there now are hidden, new ones show again
+                            text: qsTr("Fixed")
+                            onClicked: { backend.bugsDismiss(page.name); page.note(qsTr("Marked as fixed. If the error comes back after /reload, it shows again.")); }
+                        }
+                    }
+                }
+                // the debug log: quiet (it is not an error), the latest lines and what can be done
+                Column {
+                    visible: page.logList.length > 0
+                    x: page.items.length ? 17 : 0
+                    width: bannerCol.width - x
+                    spacing: 3
+                    Text {
+                        text: page.logList.length === 1 ? qsTr("Debug log · 1 line") : qsTr("Debug log · %1 lines").arg(page.logList.length)
+                        color: "#8B98AD"
+                        font.family: "IBM Plex Sans"
+                        font.pixelSize: G.Type.meta + 1
+                    }
+                    Repeater {
+                        model: page.logList.slice(0, page.logAll ? 50 : 5)
+                        delegate: Text {
+                            required property var modelData
+                            width: parent.width
+                            elide: Text.ElideRight
+                            text: new Date(modelData.time * 1000).toLocaleTimeString(Qt.locale(), "HH:mm:ss") + "  "
+                                  + (modelData.file ? modelData.file.split("/").pop() + ":" + modelData.line + "  " : "") + modelData.text
+                            color: "#9AA6B8"
+                            font.family: "IBM Plex Mono"
+                            font.pixelSize: G.Type.meta
+                        }
+                    }
+                    Row {
+                        spacing: 8
+                        topPadding: 4
                         Btn {
-                            text: qsTr("Hide")
-                            onClicked: { backend.bugsDismiss(page.name); page.note(qsTr("Hidden. New errors from the game show up again.")); }
+                            visible: !page.coding || backend.aiConnected
+                            enabledState: !page.running
+                            text: qsTr("Ask %1 to look at it").arg(backend.aiName)
+                            onClicked: { backend.logAsk(page.name); if (page.canSideChat) page.showSideChat(); else page.tab = "chat"; }
+                        }
+                        Btn {
+                            visible: page.logList.length > 5
+                            text: page.logAll ? qsTr("Show fewer") : qsTr("Show all")
+                            onClicked: page.logAll = !page.logAll
+                        }
+                        Btn {
+                            text: qsTr("Clear")
+                            onClicked: { backend.logClear(page.name); page.logAll = false; page.note(qsTr("Cleared. New lines from the game show up after /reload.")); }
                         }
                     }
                 }
@@ -683,6 +731,7 @@ Item {
     // mode switched: the main view (Chat ↔ Editor) first
     onCodingChanged: if (tab === "chat" || tab === "files") tab = coding ? "files" : "chat"
     onNameChanged: {
+        logAll = false;
         viewing = fileView.dirty && fileView.name === name;   // unsaved stays until you come back
         list.atEnd = true;
         Qt.callLater(list.positionViewAtEnd);

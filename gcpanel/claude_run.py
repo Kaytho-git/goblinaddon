@@ -40,7 +40,10 @@ def panel_note():
             f"WoW API: before using a WoW function, event, frame type or method you are not sure of, look it up "
             f"locally instead of searching the web: `{proc.api_command()} NAME [NAME ...]` (exact names, e.g. "
             "C_Container.GetContainerItemInfo BAG_UPDATE Button Frame:SetPoint), or with --search WORD. It answers "
-            "from the game's current API (signature, payload, old name -> new).")
+            "from the game's current API (signature, payload, old name -> new). "
+            "Debug log: if the user has GoblinAddon's helper addon, GoblinAddon_Log(...) works like print but is saved "
+            "and shown in the app after /reload, on the addon that wrote it. Guard every call, the helper is optional: "
+            "`if GoblinAddon_Log then GoblinAddon_Log(\"label\", value) end`. Remove such lines when the problem is solved.")
 
 
 NO_TAG = ["Bash(git tag:*)"]  # a tag = upload to CurseForge: only via the panel's Release

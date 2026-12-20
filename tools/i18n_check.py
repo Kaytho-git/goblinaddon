@@ -10,6 +10,7 @@ import sys
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STR = r'(?:"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\')'
 DYNAMIC = {"Default",
+           "This is the debug log from the game (GoblinAddon_Log) for {name}, oldest first. Use it to find what is wrong; say briefly what you see.",   # bugs.log_prompt
            "These Lua errors came from the game for {name}. Find the cause in the code and fix it. Explain briefly what was wrong.",   # bugs.prompt
            "The error check (luacheck) reports this in {name}. Fix what is really wrong; an API that no longer exists gets its replacement. If a warning is not a problem, say why and leave the code as it is."}  # wowcheck.prompt   # used via qsTr(variable) / the ai.py table
 PATTERNS = [("qml/*.qml", r"qsTr\(" + STR), ("qml/*.js", r"qsTr\(" + STR),

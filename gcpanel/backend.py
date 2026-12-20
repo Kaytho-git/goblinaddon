@@ -132,6 +132,7 @@ class Backend(QObject):
         self.engine = None
         # the Lua errors from the game (BugSack): the file is watched, read in a thread when it has changed
         self._bugs = {}
+        self._logs = {}     # the debug log (GoblinAddon_Log in the helper addon): {addon: [lines, newest first]}
         self._bugs_stamp = None
         self._bugsDone.connect(self._on_bugs)
         self._bugs_timer = QTimer(self)
@@ -487,19 +488,24 @@ class Backend(QObject):
         wow, addons = self.reg.wow_root, list(self.reg.addons)
 
         def work():
-            try:
-                data = bugs.per_addon(wow, addons)
-            except Exception:  # noqa: BLE001 – a broken file must not stop the window
-                data = {}
+            data = {}
+            for key, fn in (("bugs", bugs.per_addon), ("logs", bugs.logs_per_addon)):
+                try:
+                    data[key] = fn(wow, addons)
+                except Exception:  # noqa: BLE001 – a broken file must not stop the window
+                    data[key] = {}
             self._bugsDone.emit(json.dumps(data, ensure_ascii=False), stamp)
         self._thread(work)
 
     def _on_bugs(self, data, stamp):
-        new = json.loads(data)
-        if new != self._bugs:
-            self._bugs = new
+        d = json.loads(data)
+        new, logs = d.get("bugs") or {}, d.get("logs") or {}
+        if new != self._bugs or logs != self._logs:
+            changed = new != self._bugs
+            self._bugs, self._logs = new, logs
             self.bugsChanged.emit()
-            self.statusChanged.emit()
+            if changed:
+                self.statusChanged.emit()
 
     def _check_build(self):
         stamp = build.stamp(self.reg.wow_root)
@@ -660,6 +666,25 @@ class Backend(QObject):
     @Property(str, notify=bugsChanged)
     def bugs(self):
         return json.dumps(self._bugs, ensure_ascii=False)
+
+    @Property(str, notify=bugsChanged)
+    def logs(self):
+        return json.dumps(self._logs, ensure_ascii=False)
+
+    @Slot(str)
+    def logAsk(self, name):
+        """Sends the debug log to the chosen AI in the addon's chat."""
+        lines = self._logs.get(name)
+        if lines and name not in self._runs:
+            self.send(name, bugs.log_prompt(name, lines))
+
+    @Slot(str)
+    def logClear(self, name):
+        """Hides the log lines that exist now (the game's file is not touched; new lines show again)."""
+        lines = self._logs.get(name)
+        if lines:
+            bugs.dismiss(name, max(e["n"] for e in lines), bugs.LOG_SEEN)
+            self._check_bugs(force=True)
 
     @Slot(str)
     def bugsAsk(self, name):

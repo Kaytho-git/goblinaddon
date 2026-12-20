@@ -14,6 +14,7 @@ import re
 from . import setup
 
 SEEN = os.path.join(setup.STATE_DIR, "bugs.json")
+LOG_SEEN = os.path.join(setup.STATE_DIR, "log.json")   # the debug log: the last cleared line (n) per addon
 PATH_RE = re.compile(r"AddOns[/\\]([^/\\\]:>\s]+)[/\\]([^:\]>]+\.(?:lua|xml))\]?:(\d+)")
 FORBIDDEN_RE = re.compile(r"AddOn '([^']+)'")
 
@@ -179,19 +180,21 @@ def owner(e, addons):
     return None
 
 
-def _seen():
+def _seen(path=None):
     try:
-        with open(SEEN, encoding="utf-8") as f:
-            return json.load(f)
+        with open(path or SEEN, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
-def dismiss(addon_name, upto):
-    s = _seen()
+def dismiss(addon_name, upto, path=None):
+    path = path or SEEN
+    s = _seen(path)
     s[addon_name] = max(s.get(addon_name, 0), upto)
-    os.makedirs(os.path.dirname(SEEN), exist_ok=True)
-    with open(SEEN, "w", encoding="utf-8") as f:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(s, f, indent=1, ensure_ascii=False)
 
 
@@ -212,6 +215,48 @@ def per_addon(wow_root, addons):
             "count": e.get("counter") or 1, "time": t, "session": e.get("session"),
             "stack": (e.get("stack") or "")[:3000], "locals": (e.get("locals") or "")[:1500]})
     return out
+
+
+# ── the debug log (GoblinAddon_Log in the helper addon) ──
+def load_log(wow_root):
+    """All log lines in all accounts: {n, time, session, addon, file, line, text}, oldest first."""
+    out = []
+    for f in files(wow_root):
+        if SOURCES[os.path.basename(f)] != "GoblinAddonHelperDB":
+            continue
+        try:
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                db = parse(fh.read(), "GoblinAddonHelperDB") or {}
+        except (OSError, ValueError, IndexError):
+            continue
+        log = db.get("log") or []
+        out += [e for e in (log.values() if isinstance(log, dict) else log) if isinstance(e, dict) and "text" in e]
+    out.sort(key=lambda e: (e.get("time") or 0, e.get("n") or 0))
+    return out
+
+
+def logs_per_addon(wow_root, addons, limit=200):
+    """{addon: [log lines not cleared, newest first (at most `limit`)]}. A line belongs to an addon by its folder."""
+    seen = _seen(LOG_SEEN)
+    out = {}
+    for e in load_log(wow_root):
+        folder = str(e.get("addon") or "").lower()
+        a = next((a for a in addons if folder in _folders(a)), None)
+        if not a or (e.get("n") or 0) <= seen.get(a.name, 0):
+            continue
+        rel = f"{e.get('addon')}/{e['file']}" if e.get("file") else ""
+        out.setdefault(a.name, []).insert(0, {
+            "n": e.get("n") or 0, "time": e.get("time") or 0, "session": e.get("session"),
+            "file": rel, "line": e.get("line") or 0, "text": str(e.get("text"))[:1000]})
+    return {k: v[:limit] for k, v in out.items()}
+
+
+def log_prompt(addon_name, lines):
+    """The question for the AI: the log, oldest first."""
+    from .i18n import t  # noqa: PLC0415
+    head = "This is the debug log from the game (GoblinAddon_Log) for {name}, oldest first. Use it to find what is wrong; say briefly what you see."  # noqa: E501
+    rows = [f"{e['file']}:{e['line']}  {e['text']}" if e["file"] else e["text"] for e in reversed(lines[:80])]
+    return t(head, name=addon_name) + "\n\n" + "\n".join(rows)
 
 
 def _clean(msg):
