@@ -21,8 +21,15 @@
 **Create with AI**
 - Chat with an AI right inside each addon's folder: Claude, ChatGPT (Codex) or Gemini – pick model and effort per chat.
 - The AI follows the addon's own rules (`AGENTS.md` / `CLAUDE.md`) and can never commit, tag or push. Every change waits for you.
-- Lua errors from the game (BugSack, or the optional GoblinAddon helper addon if you do not have BugSack – Settings) go straight to the chat: "find the cause and fix it". The helper also gives your addons a debug log: `if GoblinAddon_Log then GoblinAddon_Log("hp", hp) end` shows up on the addon's page after /reload.
-- Errors in other people's addons are listed too, with a ready report (addon, version, stack) to copy and send to their developer.
+- Paste a screenshot straight into the chat with Ctrl+V – the AI sees the picture.
+- See how full the chat is: a meter by the input shows the context (for Claude, where it starts summarising), the tokens used and how much of your AI plan's quota is left. *New chat* sits next to it and lights up when it is time for one (the level is yours to set), and `/clear` starts a new conversation with any AI.
+- Skills: short WoW guides the AI reads only when a task fits – fixing a Lua error, updating for a patch, the rules addon code must follow (combat lockdown, taint, SavedVariables …). Fewer wrong guesses, less reading. Add your own in *Settings* (the same name replaces one of GoblinAddon's); they work with every AI and survive updates.
+
+**Lua errors from the game**
+- Errors from BugSack – or from the optional GoblinAddon helper addon if you don't use BugSack (*Settings*, nothing is installed unless you choose) – show up on the addon they belong to and go straight to the chat: "find the cause and fix it". *Fixed* clears them without asking the AI.
+- The helper has its own error window in the game: it opens when an error happens (after loading screens and combat), the text can be copied, and *Reload* sends it to GoblinAddon. It also catches Lua warnings, and `/galog errors` opens the list.
+- A debug log for your addons: `if GoblinAddon_Log then GoblinAddon_Log("hp", hp) end` shows up on the addon's page after /reload (`/galog` in the game).
+- Errors in other people's addons are listed too, with a ready report (addon, version, WoW version, stack, locals) to copy and send to their developer.
 - The AI checks WoW's API on your computer before it uses a function, event or frame type – no guessing from what it learned before the patch, no web searches (see *The WoW API, built in*).
 
 **Code yourself**
