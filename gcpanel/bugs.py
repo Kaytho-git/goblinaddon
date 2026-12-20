@@ -17,6 +17,7 @@ SEEN = os.path.join(setup.STATE_DIR, "bugs.json")
 LOG_SEEN = os.path.join(setup.STATE_DIR, "log.json")   # the debug log: the last cleared line (n) per addon
 PATH_RE = re.compile(r"AddOns[/\\]([^/\\\]:>\s]+)[/\\]([^:\]>]+\.(?:lua|xml))\]?:(\d+)")
 FORBIDDEN_RE = re.compile(r"AddOn '([^']+)'")
+NAME_RE = re.compile(r"'([A-Za-z_][A-Za-z0-9_]{3,})'")   # a frame/region name in quotes
 
 
 # ── the Lua table (SavedVariables) ──
@@ -177,6 +178,18 @@ def owner(e, addons):
             for a in addons:
                 if folder.lower() in _folders(a):
                     return a, folder, pm.group(2), int(pm.group(3))
+    # No path of an addon (e.g. a Lua warning from Blizzard's Edit Mode: "Couldn't find region named
+    # 'GoblincakesUIQuestTracker'", only Blizzard's files in the stack): a frame name in quotes that starts with
+    # the addon's folder. The longest folder wins (GoblincakesUI_Config before GoblincakesUI).
+    best = None
+    for name in NAME_RE.findall(msg):
+        low = name.lower()
+        for a in addons:
+            for folder in _folders(a):
+                if len(folder) >= 4 and low.startswith(folder) and (not best or len(folder) > len(best[1])):
+                    best = (a, folder)
+    if best:
+        return best[0], best[1], "", 0
     return None
 
 
@@ -257,6 +270,94 @@ def log_prompt(addon_name, lines):
     head = "This is the debug log from the game (GoblinAddon_Log) for {name}, oldest first. Use it to find what is wrong; say briefly what you see."  # noqa: E501
     rows = [f"{e['file']}:{e['line']}  {e['text']}" if e["file"] else e["text"] for e in reversed(lines[:80])]
     return t(head, name=addon_name) + "\n\n" + "\n".join(rows)
+
+
+# ── errors in other people's addons (not in GoblinAddon's list): to send to their developer ──
+TOC_FIELDS = {"title": "Title", "version": "Version", "author": "Author",
+              "website": ("X-Website", "X-URL", "X-Project-Website")}
+BLIZZARD = "(Blizzard)"   # only Blizzard's own files in the error: often caused by an addon (taint), still worth seeing
+UNKNOWN = "(?)"
+
+
+def other_folder(e):
+    """The addon folder an error is from when it is none of the user's: the first path in the message, then in the
+    stack, that is not one of Blizzard's own; ADDON_ACTION_* by the name; else BLIZZARD or UNKNOWN."""
+    msg, stack = e.get("message", ""), e.get("stack", "") or ""
+    m = FORBIDDEN_RE.search(msg) if "ADDON_ACTION" in msg else None
+    if m:
+        return m.group(1)
+    blizzard = False
+    for text in (msg, stack):
+        for pm in PATH_RE.finditer(text):
+            if pm.group(1).startswith("Blizzard_"):
+                blizzard = True
+                continue
+            return pm.group(1)
+    return BLIZZARD if blizzard or "Blizzard_" in msg + stack else UNKNOWN
+
+
+def toc_info(addons_dir, folder):
+    """{title, version, author, website} from the folder's toc in AddOns (what there is)."""
+    out = {"folder": folder, "title": folder, "version": "", "author": "", "website": ""}
+    if not addons_dir or folder in (BLIZZARD, UNKNOWN):
+        return out
+    path = os.path.join(addons_dir, folder, folder + ".toc")
+    if not os.path.isfile(path):
+        tocs = sorted(glob.glob(os.path.join(glob.escape(os.path.join(addons_dir, folder)), "*.toc")))
+        path = tocs[0] if tocs else ""
+    try:
+        with open(path, encoding="utf-8-sig", errors="replace") as f:
+            text = f.read()
+    except OSError:
+        return out
+    for key, names in TOC_FIELDS.items():
+        for n in (names,) if isinstance(names, str) else names:
+            m = re.search(rf"^##\s*{re.escape(n)}\s*:\s*(.+?)\s*$", text, re.M | re.I)
+            if m:
+                out[key] = re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", m.group(1))   # colour codes in titles
+                break
+    if out["website"] and not re.match(r"https?://", out["website"]):
+        out["website"] = "https://" + out["website"]
+    return out
+
+
+def others(wow_root, addons, addons_dir):
+    """{folder: {info, errors (not hidden, newest first)}} for the errors that belong to none of the user's addons."""
+    seen = _seen()
+    out = {}
+    for e in load(wow_root):
+        if owner(e, addons):
+            continue
+        folder = other_folder(e)
+        t = e.get("time") or 0
+        if t <= seen.get("other:" + folder, 0):
+            continue
+        g = out.setdefault(folder, {"info": None, "errors": []})
+        g["errors"].insert(0, {
+            "message": _clean(e.get("message", "")), "count": e.get("counter") or 1, "time": t,
+            "session": e.get("session"), "stack": (e.get("stack") or "")[:3000],
+            "locals": (e.get("locals") or "")[:1500]})
+    for folder, g in out.items():
+        g["info"] = toc_info(addons_dir, folder)
+    return out
+
+
+def report(info, errs, wow_version=""):
+    """The text to send to the addon's developer (copied from GoblinAddon)."""
+    head = f"{info.get('title') or info.get('folder')}" + (f" {info['version']}" if info.get("version") else "")
+    lines = [f"Lua errors in {head}" + (f" – World of Warcraft {wow_version}" if wow_version else ""), ""]
+    for i, e in enumerate(errs[:10], 1):
+        lines.append(f"{i}. {_strip_codes(e['message'])}  (×{e['count']})")
+        if e.get("stack"):
+            lines += ["Stack:", _strip_codes(e["stack"]).rstrip()]
+        if e.get("locals"):
+            lines += ["Locals:", _strip_codes(e["locals"]).rstrip()]
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def _strip_codes(text):
+    return re.sub(r"\|c[0-9a-fA-F]{8}|\|r", "", text or "")
 
 
 def _clean(msg):

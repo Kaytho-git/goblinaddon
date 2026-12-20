@@ -71,6 +71,21 @@ def can_notify_send():
     return sys.platform.startswith("linux") and bool(shutil.which("notify-send"))
 
 
+_open = []   # the notify-send processes waiting for a click
+
+
+def close_notifications():
+    """At quit: close the notifications still waiting. Left open, a click on one could start a new GoblinAddon
+    (the desktop opens the app by its entry when the one that sent it is gone)."""
+    for p in list(_open):
+        if p.poll() is None:
+            try:
+                p.terminate()
+            except OSError:
+                pass
+    _open.clear()
+
+
 def notify(title, body, on_open=None):
     """Desktop notification (notify-send) in a thread. Click → on_open(activation token) from that thread.
     False = notify-send does not exist (Windows, Mac): backend shows the notification with Qt instead."""
@@ -89,7 +104,10 @@ def notify(title, body, on_open=None):
             os.close(w)
             return
         os.close(w)
+        _open.append(p)
         out, _ = p.communicate()
+        if p in _open:
+            _open.remove(p)
         token = os.read(r, 4096).decode(errors="replace").strip()
         os.close(r)
         if out.strip() in ("default", "open") and on_open:

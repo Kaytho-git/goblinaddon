@@ -23,10 +23,22 @@ import subprocess
 import threading
 import time
 
-from . import ai, i18n, proc
+from . import ai, aiskills, i18n, proc, usage
 from .registry import STATE_DIR
 
 SESSIONS = os.path.join(STATE_DIR, "sessions.json")
+
+
+def _skills():
+    """The skills folder for this run (aiskills.py), or None – never a reason to fail a run."""
+    try:
+        return aiskills.build()
+    except OSError:
+        return None
+
+
+def skills_note():
+    return aiskills.note(_skills())
 
 
 def panel_note():
@@ -142,6 +154,9 @@ class _Claude:
         a = ["claude", "-p", prompt, "--output-format", "stream-json", "--verbose",
              "--permission-mode", permission_mode, "--append-system-prompt", panel_note(), *ai.cli_args(),
              "--allowedTools", f"Bash({proc.api_command()}:*)"]   # the WoW API lookup (apilookup.py)
+        skills = _skills()
+        if skills:
+            a += ["--plugin-dir", skills]   # the skills (aiskills.py): only for this run, nothing installed
         if add_dirs:
             a += ["--add-dir", *add_dirs]
         a += list(extra_args) or (READ_ONLY_CLAUDE if read_only else NO_GIT_WRITES)
@@ -150,6 +165,7 @@ class _Claude:
         return a
 
     def event(self, run, ev):
+        usage.claude_event(run.usage, ev)
         t = ev.get("type")
         if ev.get("session_id"):
             run.session = ev["session_id"]
@@ -171,7 +187,7 @@ class _Codex:
         if not read_only:
             for d in add_dirs or ():
                 a += ["--add-dir", d]
-        text = prompt if session else f"[{panel_note()}]\n\n{prompt}"
+        text = prompt if session else f"[{panel_note()}{skills_note()}]\n\n{prompt}"
         return a + (["resume", session, text] if session else [text])
 
     def event(self, run, ev):
@@ -192,11 +208,15 @@ class _Codex:
             elif kind == "error" and it.get("message"):
                 run.error = it["message"]
         elif t == "turn.completed":
+            usage.codex_turn(run.usage, ev)
             return {"result": run.last_text, "is_error": False}
         elif t in ("turn.failed", "error"):
             msg = (ev.get("error") or {}).get("message") if isinstance(ev.get("error"), dict) else ev.get("message")
             return {"result": msg or "codex failed", "is_error": True}
         return None
+
+    def finish(self, run):
+        usage.codex_after(run.usage, run.session)
 
 
 AGY_ALLOW = ["ls", "cat", "head", "tail", "wc", "grep", "rg", "luacheck",
@@ -234,7 +254,7 @@ class _Agy:
     (agent_response with text_delta, tool with tool_info), result (status, response, denied_actions). Tested 19 Dec."""
 
     def argv(self, prompt, session, read_only, add_dirs, extra_args, permission_mode, cwd=None):
-        note = panel_note() + AGY_API_NOTE
+        note = panel_note() + AGY_API_NOTE + skills_note()
         a = ["agy", "-p", f"[{note}]\n\n{prompt}" if not session else prompt,
              "--output-format", "stream-json", "--mode", "default" if read_only else "accept-edits", "--sandbox",
              "--settings", agy_settings(cwd, add_dirs, read_only), *ai.cli_args()]
@@ -261,6 +281,7 @@ class _Agy:
         elif t == "result":
             run.flush()
             r = ev.get("result") or {}
+            usage.agy_result(run.usage, r)
             if r.get("conversation_id"):
                 run.session = r["conversation_id"]
             if r.get("status") != "SUCCESS":
@@ -274,6 +295,9 @@ class _Agy:
             return {"result": text, "is_error": False, "duration_ms": int((r.get("duration_seconds") or 0) * 1000)}
         return None
 
+    def finish(self, run):
+        run.usage["limits"] = usage.agy_limits()
+
 
 RUNNERS = {"claude": _Claude(), "codex": _Codex(), "gemini": _Agy()}
 
@@ -284,7 +308,7 @@ class Run:
     read_only). extra_args = claude flags that replace the default block (claude only)."""
 
     def __init__(self, prompt, cwd, session=None, on_text=None, on_tool=None, on_done=None,
-                 extra_args=(), permission_mode="auto", read_only=False, add_dirs=()):
+                 extra_args=(), permission_mode="auto", read_only=False, add_dirs=(), on_usage=None):
         self.provider = ai.load()["provider"]
         self.runner = RUNNERS[self.provider]
         if isinstance(self.runner, _Agy):   # agy's rules mention the folders (.git in the addon is denied)
@@ -292,11 +316,12 @@ class Run:
         else:
             self.args = self.runner.argv(prompt, session, read_only, list(add_dirs), extra_args, permission_mode)
         self.cwd = cwd
-        self.on_text, self.on_tool, self.on_done = on_text, on_tool, on_done
+        self.on_text, self.on_tool, self.on_done, self.on_usage = on_text, on_tool, on_done, on_usage
         self.proc = None
         self.session = session
         self.stopped = False
         self.buf, self.last_text, self.error = "", "", None
+        self.usage = usage.new()   # tokens, context, quota (usage.py)
 
     def text(self, t):
         self.last_text = t
@@ -343,15 +368,24 @@ class Run:
                 except ValueError:
                     continue
                 if isinstance(ev, dict):
+                    ctx = self.usage["context"]
                     r = self.runner.event(self, ev)
                     if r is not None:
                         result = r
+                    if self.on_usage and self.usage["context"] != ctx:   # the context grows during the run
+                        self.on_usage(self)
             self.proc.wait()
             if self.proc.returncode and not result:
                 err = (self.error or (self.proc.stderr.read() or "").strip()[-1500:]
                        or i18n.t("{cli} exited with code {code}", cli=self.args[0], code=self.proc.returncode))
         except OSError as e:
             err = _start_error(self.args[0], e)
+        finish = getattr(self.runner, "finish", None)
+        if finish and result is not None:
+            try:
+                finish(self)
+            except Exception:  # noqa: BLE001 – the numbers are extra, never a reason to fail the run
+                pass
         if result is not None and not result.get("duration_ms"):
             result["duration_ms"] = int((time.time() - t0) * 1000)
         if self.stopped:

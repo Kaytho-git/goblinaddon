@@ -1,10 +1,11 @@
 -- GoblinAddon Helper, two things for GoblinAddon (WoW writes the file on /reload and logout; GoblinAddon reads it then):
--- 1. The game's Lua errors when BugSack/BugGrabber is not installed: GoblinAddonHelperDB.errors in the same form as
+-- 1. The game's Lua errors (and Lua warnings) when BugSack/BugGrabber is not installed: GoblinAddonHelperDB.errors in the same form as
 --    BugGrabberDB.errors (message, stack, locals, time, session, counter), and a short line in the chat. Blizzard's
 --    own error display is left as it is.
 -- 2. A debug log for your own addons: GoblinAddon_Log(...) – like print, but saved, and shown in GoblinAddon on the
 --    addon that wrote it. Guard the calls, the helper is optional: if GoblinAddon_Log then GoblinAddon_Log("x", x) end
---    /galog shows the latest log lines in the chat, /galog errors the latest errors.
+--    /galog shows the latest log lines in the chat; /galog errors opens the error window, /galog errors clear
+--    empties the error list (also the Clear button).
 -- Installed and updated by GoblinAddon (Settings) – changes here are overwritten. The {…} are filled in then.
 local ADDON = ...
 local CATCH = not BugGrabber    -- BugGrabber catches the errors and GoblinAddon reads its file instead
@@ -13,8 +14,12 @@ local MAX_ERRORS = 100          -- the newest are kept
 local MAX_LOG = 1000            -- log lines, the newest are kept
 local MAX_TEXT = 1000           -- characters in one log line
 local CHAT_EVERY = 5            -- seconds between two chat lines at most (more errors are counted together)
-local L_ONE = "{ONE}"           -- %s = the addon's folder
-local L_MANY = "{MANY}"         -- %d = how many
+-- The texts are filled in by GoblinAddon in the chosen language; English if one was left unfilled.
+local function T(text, english)
+    return text:find("^{[A-Z_]+}$") and english or text
+end
+local L_ONE = T("{ONE}", "new Lua error in %s – /galog errors shows it (GoblinAddon after /reload).")
+local L_MANY = T("{MANY}", "%d new Lua errors – /galog errors shows them (GoblinAddon after /reload).")
 local PREFIX = "|cff4cb782GoblinAddon:|r "
 
 local issecret = issecretvalue or function() return false end
@@ -47,7 +52,13 @@ local function say()
     unshown, unshownFolder, lastLine = 0, nil, GetTime()
 end
 
+local popup   -- the error window (further down)
+
 local function announce(msg)
+    if popup then   -- the window must never break the error handler: a failure is said in the chat instead
+        local ok, err = pcall(popup)
+        if not ok then print(PREFIX .. "error window: " .. tostring(err)) end
+    end
     unshown = unshown + 1
     unshownFolder = msg:match("AddOns[/\\]([^/\\]+)[/\\]") or msg:match("AddOn '([^']+)'") or unshownFolder
     if timerOn then return end
@@ -145,32 +156,151 @@ function GoblinAddon_Log(...)
     if db then addLine(e) elseif #pendingLog < MAX_LOG then pendingLog[#pendingLog + 1] = e end
 end
 
-local function showErrors()
+-- ── the error window: GoblinAddon helper's own version of Blizzard's Lua error window ──
+-- Created at load (hidden) with global names, so skin addons find it when they load:
+-- GoblinAddonHelperErrorFrame + …Title, …Counter, …ScrollFrame, …EditBox, …PrevButton, …NextButton,
+-- …SelectButton, …ClearButton, …ReloadButton, …ReloadText, …Hint, …CloseButton. The text is in an EditBox: select it and copy
+-- with Ctrl+C. It opens by itself on a new error (after combat), and on /galog errors. While the helper catches the
+-- errors it replaces Blizzard's error window (hidden when shown).
+local NAME = "GoblinAddonHelperErrorFrame"
+local hasTemplate = function(t)
+    return C_XMLUtil and C_XMLUtil.GetTemplateInfo and C_XMLUtil.GetTemplateInfo(t) ~= nil
+end
+local BUTTON = hasTemplate("SharedButtonTemplate") and "SharedButtonTemplate" or "UIPanelButtonTemplate"
+local SCROLL = hasTemplate("ScrollFrameTemplate") and "ScrollFrameTemplate" or "UIPanelScrollFrameTemplate"
+
+local win = CreateFrame("Frame", NAME, UIParent, "BackdropTemplate")
+win:SetSize(620, 400)
+win:SetPoint("CENTER")
+win:SetFrameStrata("DIALOG")
+win:SetToplevel(true)
+win:SetClampedToScreen(true)
+win:SetMovable(true)
+win:EnableMouse(true)
+win:RegisterForDrag("LeftButton")
+win:SetScript("OnDragStart", win.StartMoving)
+win:SetScript("OnDragStop", win.StopMovingOrSizing)
+win:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Buttons\\WHITE8X8", edgeSize = 1 })
+win:SetBackdropColor(0.06, 0.08, 0.11, 0.96)
+win:SetBackdropBorderColor(0.2, 0.24, 0.3, 1)
+win:Hide()
+tinsert(UISpecialFrames, NAME)   -- Escape closes it
+
+win.Title = win:CreateFontString(NAME .. "Title", "ARTWORK", "GameFontNormal")
+win.Title:SetPoint("TOPLEFT", 14, -12)
+win.Title:SetText(T("{ERRORS_TITLE}", "Lua errors"))
+win.Counter = win:CreateFontString(NAME .. "Counter", "ARTWORK", "GameFontHighlightSmall")
+win.Counter:SetPoint("LEFT", win.Title, "RIGHT", 10, 0)
+
+win.CloseButton = CreateFrame("Button", NAME .. "CloseButton", win, "UIPanelCloseButton")
+win.CloseButton:SetPoint("TOPRIGHT", -2, -2)
+
+win.ScrollFrame = CreateFrame("ScrollFrame", NAME .. "ScrollFrame", win, SCROLL)
+win.ScrollFrame:SetPoint("TOPLEFT", 14, -38)
+win.ScrollFrame:SetPoint("BOTTOMRIGHT", -32, 66)
+
+win.EditBox = CreateFrame("EditBox", NAME .. "EditBox", win.ScrollFrame)
+win.EditBox:SetMultiLine(true)
+win.EditBox:SetAutoFocus(false)
+win.EditBox:SetFontObject(ChatFontNormal)
+win.EditBox:SetWidth(560)
+win.ScrollFrame:SetScrollChild(win.EditBox)
+win.ScrollFrame:SetScript("OnSizeChanged", function(_, w) win.EditBox:SetWidth(w) end)
+win.EditBox:SetScript("OnEscapePressed", function() win:Hide() end)
+win.EditBox:SetScript("OnTextChanged", function(eb, userInput)   -- read only: typing puts the text back
+    if userInput and eb:GetText() ~= win.text then eb:SetText(win.text or "") end
+end)
+
+local function button(key, text, width)
+    local b = CreateFrame("Button", NAME .. key, win, BUTTON)
+    b:SetSize(width, 24)
+    b:SetText(text)
+    win[key] = b
+    return b
+end
+button("PrevButton", T("{ERRORS_PREV}", "Previous"), 90):SetPoint("BOTTOMLEFT", 14, 12)
+button("NextButton", T("{ERRORS_NEXT}", "Next"), 90):SetPoint("LEFT", win.PrevButton, "RIGHT", 6, 0)
+button("ClearButton", T("{ERRORS_CLEAR}", "Clear"), 90):SetPoint("LEFT", win.NextButton, "RIGHT", 14, 0)
+button("ReloadButton", T("{ERRORS_RELOAD}", "Reload"), 90):SetPoint("BOTTOMRIGHT", -14, 12)
+button("SelectButton", T("{ERRORS_SELECT}", "Select all"), 130):SetPoint("RIGHT", win.ReloadButton, "LEFT", -6, 0)
+win.Hint = win:CreateFontString(NAME .. "Hint", "ARTWORK", "GameFontDisableSmall")
+win.Hint:SetPoint("RIGHT", win.SelectButton, "LEFT", -10, 0)
+win.Hint:SetText("Ctrl+C")
+win.ReloadText = win:CreateFontString(NAME .. "ReloadText", "ARTWORK", "GameFontHighlightSmall")
+win.ReloadText:SetPoint("BOTTOMRIGHT", win.ReloadButton, "TOPRIGHT", 0, 8)
+win.ReloadText:SetText(T("{ERRORS_RELOAD_TEXT}", "Reload to send it to GoblinAddon"))
+
+local function errorText(e)
+    local parts = {
+        ("%s  ×%d  (session %s)"):format(date("%Y-%m-%d %H:%M:%S", e.time or 0), e.counter or 1, tostring(e.session or "?")),
+        "", tostring(e.message or ""),
+    }
+    if e.stack and e.stack ~= "" then parts[#parts + 1] = "\nStack:\n" .. tostring(e.stack) end
+    if e.locals and e.locals ~= "" then parts[#parts + 1] = "\nLocals:\n" .. tostring(e.locals) end
+    return (table.concat(parts, "\n"):gsub("|", "||"))   -- shown and copied as written, no colour codes
+end
+
+local function showError(i)
     local errs = db and db.errors or {}
+    local n = #errs
+    win.index = math.max(1, math.min(i or n, n))
+    local e = errs[win.index]
+    win.text = e and errorText(e) or T("{ERRORS_EMPTY}", "No Lua errors saved.")
+    win.Counter:SetText(n > 0 and (win.index .. " / " .. n) or "")
+    win.EditBox:SetText(win.text)
+    win.EditBox:SetCursorPosition(0)
+    win.ScrollFrame:SetVerticalScroll(0)
+    win.PrevButton:SetEnabled(win.index > 1)
+    win.NextButton:SetEnabled(win.index < n)
+    win.ClearButton:SetEnabled(n > 0)
+    win:Show()
+    if CATCH and ScriptErrorsFrame and ScriptErrorsFrame:IsShown() then ScriptErrorsFrame:Hide() end   -- ours replaces it
+end
+
+-- empties the list (also for GoblinAddon: it reads the same list after /reload)
+local function clearErrors()
+    if db then db.errors = {} end
+    pending = {}
+    print(PREFIX .. T("{ERRORS_CLEARED}", "The error list is empty."))
+end
+
+win.ClearButton:SetScript("OnClick", function()
+    clearErrors()
+    showError()
+end)
+win.PrevButton:SetScript("OnClick", function() showError(win.index - 1) end)
+win.NextButton:SetScript("OnClick", function() showError(win.index + 1) end)
+win.ReloadButton:SetScript("OnClick", function()
+    if C_UI and C_UI.Reload then C_UI.Reload() else ReloadUI() end
+end)
+win.SelectButton:SetScript("OnClick", function()
+    win.EditBox:SetFocus()
+    win.EditBox:HighlightText()
+end)
+
+local function showErrors()
     if not CATCH then
-        print(PREFIX .. "{ERRORS_BUGSACK}")
+        print(PREFIX .. T("{ERRORS_BUGSACK}", "BugSack catches the errors – open it with /bugsack."))
         return
     end
-    if #errs == 0 then
-        print(PREFIX .. "{ERRORS_EMPTY}")
-        return
-    end
-    for i = math.max(1, #errs - 4), #errs do
-        local e = errs[i]
-        local msg = tostring(e.message or ""):gsub("^[%.%w]*/?[Ii]?nterface/AddOns/", ""):match("^[^\n]*")
-        print(("%s|cff8b98ad%s ×%d|r %s"):format(PREFIX, date("%H:%M:%S", e.time or 0), e.counter or 1, msg))
-    end
+    showError()   -- the newest
 end
 
 SLASH_GOBLINADDONLOG1 = "/galog"
 SlashCmdList.GOBLINADDONLOG = function(arg)
+    if (arg or ""):lower():match("^%s*errors?%s+clear") then
+        if CATCH then clearErrors() else print(PREFIX .. T("{ERRORS_BUGSACK}", "BugSack catches the errors – open it with /bugsack.")) end
+        if win:IsShown() then showError() end
+        return
+    end
     if (arg or ""):lower():match("^%s*errors?") then
-        showErrors()
+        local ok, err = pcall(showErrors)
+        if not ok then print(PREFIX .. "error window: " .. tostring(err)) end
         return
     end
     local log = db and db.log or pendingLog
     if #log == 0 then
-        print(PREFIX .. "{LOG_EMPTY}")
+        print(PREFIX .. T("{LOG_EMPTY}", "The log is empty. Your addons write to it with GoblinAddon_Log(...)."))
         return
     end
     for i = math.max(1, #log - 9), #log do
@@ -192,11 +322,65 @@ local frame = CreateFrame("Frame")
 local events = {}
 frame:SetScript("OnEvent", function(_, event, ...) events[event](...) end)
 
+-- This window replaces Blizzard's while the helper catches the errors: Blizzard's (same place, same layer) would
+-- otherwise open on top of it. The error still goes on to Blizzard's handler (its logging); only the frame is hidden.
+local blizzHooked = false
+local function hideBlizzard()
+    if blizzHooked or not CATCH or not ScriptErrorsFrame then return end
+    blizzHooked = true
+    -- only while this window shows: if it failed to open, Blizzard's still shows the error
+    ScriptErrorsFrame:HookScript("OnShow", function(f) if win:IsShown() then f:Hide() end end)
+    if ScriptErrorsFrame:IsShown() and win:IsShown() then ScriptErrorsFrame:Hide() end
+end
+hideBlizzard()
+
 function events.ADDON_LOADED(name)
     if name == ADDON then
         flush()
+    end
+    hideBlizzard()   -- Blizzard's error window may load after the helper
+    if db and blizzHooked then
         frame:UnregisterEvent("ADDON_LOADED")
     end
+end
+
+-- a new error: open the window on the newest, or (already open) stay on the error being read and update the
+-- count. An error during loading (login, /reload) waits until a second after entering the world – the game closes
+-- windows like this one when the loading screen goes; in combat it waits until combat ends.
+local waiting, inWorld, worldWait = false, false, false
+popup = function()
+    if not inWorld then
+        worldWait = true
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        if not waiting then
+            waiting = true
+            frame:RegisterEvent("PLAYER_REGEN_ENABLED")
+        end
+        return
+    end
+    showError(win:IsShown() and win.index or nil)
+end
+function events.PLAYER_ENTERING_WORLD()
+    if inWorld then return end
+    frame:UnregisterEvent("PLAYER_ENTERING_WORLD")
+    local function go()
+        inWorld = true
+        if worldWait then
+            worldWait = false
+            local ok, err = pcall(popup)
+            if not ok then print(PREFIX .. "error window: " .. tostring(err)) end
+        end
+    end
+    if C_Timer then C_Timer.After(1, go) else go() end
+end
+frame:RegisterEvent("PLAYER_ENTERING_WORLD")
+
+function events.PLAYER_REGEN_ENABLED()
+    waiting = false
+    frame:UnregisterEvent("PLAYER_REGEN_ENABLED")
+    popup()
 end
 
 local blocked = {}
@@ -216,10 +400,20 @@ function events.ADDON_ACTION_BLOCKED(name, func)
         name, (func and func ~= "") and func or "<func>"), debugstack(3), debuglocals and debuglocals(4))
 end
 
+-- Lua warnings (bad anchors, XML, …) open Blizzard's error window too, but never pass the error handler
+function events.LUA_WARNING(text)
+    if issecret(text) then
+        store(text)
+    else
+        store("[LUA_WARNING] " .. tostring(text or ""))
+    end
+end
+
 frame:RegisterEvent("ADDON_LOADED")
 if CATCH then
     frame:RegisterEvent("ADDON_ACTION_FORBIDDEN")
     frame:RegisterEvent("ADDON_ACTION_BLOCKED")
+    frame:RegisterEvent("LUA_WARNING")
 end
 
 if CATCH and C_ScriptErrors and Enum and Enum.ScriptErrorType then

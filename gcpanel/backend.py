@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from . import adopt, ai, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, look, newaddon, norelease, patchreport, popdata, proc, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, wowapi, wowcheck
+from . import adopt, ai, aiskills, paste, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, look, newaddon, norelease, patchreport, popdata, proc, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, usage, wowapi, wowcheck
 
 
 def dot(st):
@@ -49,6 +49,9 @@ class Backend(QObject):
     busyChanged = Signal()
     _statusDone = Signal(str, str)   # from the worker thread: name, json (runs in the GUI thread)
     chatChanged = Signal()
+    usageChanged = Signal()   # tokens/context/quota (usage.py)
+    _usageLive = Signal(str, int)   # the context during a run (from the run's thread)
+    skillsChanged = Signal()  # the AI's skills and the New chat level in Settings (aiskills.py)
     runningChanged = Signal()
     _chatAdd = Signal(str, str, str)           # from the Claude thread: addon, kind, text
     _runDone = Signal(str, object, object, str)
@@ -77,6 +80,9 @@ class Backend(QObject):
     setupChanged = Signal()
     languageChanged = Signal()
     bugsChanged = Signal()
+    helperChanged = Signal()             # the helper addon's state (helper.py) for the list's info line
+    _helperDone = Signal(str)
+    imagesPasted = Signal(str)           # pictures pasted into the chat input (paste.py): json [{path, url, name}]
     _bugsDone = Signal(str, object)   # from the thread: json {addon: [errors]}, the files' stamp
     _buildDone = Signal(str, int, int)   # from the thread: version, interface, number of addons missing it
     newBuild = Signal(str)               # new patch while the window is open: short text for win.say
@@ -118,6 +124,9 @@ class Backend(QObject):
         self._finished = {}
         self._chatAdd.connect(self.chatAdd)
         self._runDone.connect(self._on_run_done)
+        self._usage = usage.load()                    # {addon: chat numbers, "_limits": {provider: {limits, at}}}
+        self._live = {}                               # {addon: context now} while a run is going
+        self._usageLive.connect(self._on_usage_live)
         self._icons = {}
         self._iconsDone.connect(self._on_icons)
         self._activity = {}      # addon → {"since": ms, "last": text} while Claude is working
@@ -132,9 +141,19 @@ class Backend(QObject):
         self.engine = None
         # the Lua errors from the game (BugSack): the file is watched, read in a thread when it has changed
         self._bugs = {}
+        self._helper = {}   # helper.state: shown in the list's info line (installed / update available)
+        self._others = {}   # errors in other people's addons (bugs.others): {folder: {info, errors}}
         self._logs = {}     # the debug log (GoblinAddon_Log in the helper addon): {addon: [lines, newest first]}
         self._bugs_stamp = None
         self._bugsDone.connect(self._on_bugs)
+        self._helperDone.connect(self._on_helper)
+        self._paste = paste.Filter(self)   # Ctrl+V with a picture in the chat input
+        self._paste.pasted.connect(self.imagesPasted)
+        app = QGuiApplication.instance()
+        if app is not None:
+            app.installEventFilter(self._paste)
+        threading.Thread(target=paste.cleanup, daemon=True).start()
+        QTimer.singleShot(0, self._check_helper)
         self._bugs_timer = QTimer(self)
         self._bugs_timer.setInterval(3000)
         self._bugs_timer.timeout.connect(self._check_bugs)
@@ -358,11 +377,38 @@ class Backend(QObject):
 
     @Slot(result=str)
     def helperState(self):
-        """The helper addon (helper.py) for Settings: {status: nowow|missing|current|outdated, buggrabber, folder}."""
+        """The helper addon (helper.py) for Settings: {status: nowow|missing|current|outdated, buggrabber, folder,
+        version, latest}. Also updates helperInfo."""
         try:
-            return json.dumps(helper.state(self.reg.wow_root, self.interface_), ensure_ascii=False)
+            st = helper.state(self.reg.wow_root, self.interface_)
         except OSError:
-            return json.dumps({"status": "nowow", "buggrabber": False, "folder": ""})
+            st = {"status": "nowow", "buggrabber": False, "folder": ""}
+        if st != self._helper:
+            self._helper = st
+            self.helperChanged.emit()
+        return json.dumps(st, ensure_ascii=False)
+
+    @Property(str, notify=helperChanged)
+    def helperInfo(self):
+        return json.dumps(self._helper, ensure_ascii=False)
+
+    def _check_helper(self):
+        """helper.state in a thread (the AddOns folder may be on a slow disk) → helperInfo."""
+        wow, iface = self.reg.wow_root, self.interface_
+
+        def work():
+            try:
+                st = helper.state(wow, iface)
+            except OSError:
+                return
+            self._helperDone.emit(json.dumps(st, ensure_ascii=False))
+        self._thread(work)
+
+    def _on_helper(self, data):
+        st = json.loads(data)
+        if st != self._helper:
+            self._helper = st
+            self.helperChanged.emit()
 
     @Property(str, notify=wowapiChanged)
     def wowapiState(self):
@@ -485,11 +531,12 @@ class Backend(QObject):
         if stamp == self._bugs_stamp and not force:
             return
         self._bugs_stamp = stamp
-        wow, addons = self.reg.wow_root, list(self.reg.addons)
+        wow, addons, adir = self.reg.wow_root, list(self.reg.addons), self.reg.addons_dir
 
         def work():
             data = {}
-            for key, fn in (("bugs", bugs.per_addon), ("logs", bugs.logs_per_addon)):
+            for key, fn in (("bugs", bugs.per_addon), ("logs", bugs.logs_per_addon),
+                            ("others", lambda w, a: bugs.others(w, a, adir))):
                 try:
                     data[key] = fn(wow, addons)
                 except Exception:  # noqa: BLE001 – a broken file must not stop the window
@@ -499,10 +546,10 @@ class Backend(QObject):
 
     def _on_bugs(self, data, stamp):
         d = json.loads(data)
-        new, logs = d.get("bugs") or {}, d.get("logs") or {}
-        if new != self._bugs or logs != self._logs:
+        new, logs, others = d.get("bugs") or {}, d.get("logs") or {}, d.get("others") or {}
+        if new != self._bugs or logs != self._logs or others != self._others:
             changed = new != self._bugs
-            self._bugs, self._logs = new, logs
+            self._bugs, self._logs, self._others = new, logs, others
             self.bugsChanged.emit()
             if changed:
                 self.statusChanged.emit()
@@ -531,6 +578,7 @@ class Backend(QObject):
             changed_patch = interface != self.interface_
             self.version, self.interface_ = version, interface
             self.setupChanged.emit()   # wowLine, interface
+            self._check_helper()       # a new Interface: the helper's toc is out of date
             if changed_patch:
                 self.refresh(False)    # toc state per addon
                 QTimer.singleShot(1000, self._start_wowapi)   # after the API check if it starts (same sources)
@@ -666,6 +714,25 @@ class Backend(QObject):
     @Property(str, notify=bugsChanged)
     def bugs(self):
         return json.dumps(self._bugs, ensure_ascii=False)
+
+    @Property(str, notify=bugsChanged)
+    def otherBugs(self):
+        """Errors in other people's addons: {folder: {info: {title, version, author, website}, errors: […]}}."""
+        return json.dumps(self._others, ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def otherReport(self, folder):
+        """The text to send to the addon's developer."""
+        g = self._others.get(folder)
+        return bugs.report(g["info"], g["errors"], ".".join((self.version or "").split(".")[:3])) if g else ""
+
+    @Slot(str)
+    def otherDismiss(self, folder):
+        """Hides the errors of another addon that exist now (new ones show again)."""
+        g = self._others.get(folder)
+        if g and g["errors"]:
+            bugs.dismiss("other:" + folder, max(e["time"] for e in g["errors"]))
+            self._check_bugs(force=True)
 
     @Property(str, notify=bugsChanged)
     def logs(self):
@@ -1000,17 +1067,43 @@ class Backend(QObject):
     def send(self, name, text):
         a = self._addon(name)
         text = text.strip()
-        if a and text and name not in self._runs:
+        if a and text.lower() in ("/clear", "/new") and name not in self._runs:
+            self.clearChat(name)
+        elif a and text and name not in self._runs:
             self.start_claude(a, text)
 
-    def start_claude(self, a, prompt, extra_args=(), show_prompt=None, on_finished=None):
+    @Slot(str)
+    def clearChat(self, name):
+        """/clear in the chat, for every AI and without a run: the next message starts a new conversation; what is
+        above stays visible (New chat also moves it to History)."""
+        claude_run.set_session(name, None)
+        self._started.add(name)
+        if self._usage.pop(name, None) is not None:
+            usage.save(self._usage)
+            self.usageChanged.emit()
+        self.chatAdd(name, "tool", i18n.t("New conversation – {ai} no longer sees what is above.", ai=self.aiName))
+
+    @Slot(str, str, str)
+    def sendWithImages(self, name, text, paths):
+        """The chat's message with pasted pictures (paste.py): their paths in the message, their folder readable."""
+        a = self._addon(name)
+        text = text.strip()
+        imgs = [p for p in json.loads(paths or "[]") if os.path.isfile(p)]
+        if not a or name in self._runs or not (text or imgs):
+            return
+        prompt = (text or "Look at the screenshot(s).") + paste.note(imgs)
+        self.start_claude(a, prompt, show_prompt=paste.shown(text, imgs), images=imgs)
+
+    def start_claude(self, a, prompt, extra_args=(), show_prompt=None, on_finished=None, images=()):
         if a.name not in self._started:
             # Every program start = new session (like /clear); the old chat becomes only history.
             self._started.add(a.name)
             claude_run.set_session(a.name, None)
         self.chatAdd(a.name, "you", show_prompt or prompt)
         n = a.name
-        add_dirs = []
+        if not claude_run.get_session(n) and self._usage.pop(n, None) is not None:   # a new chat counts from 0
+            self.usageChanged.emit()
+        add_dirs = [paste.DIR] if images else []
         if a.builds_on:   # add-on: the copy of the original's code to read (basedon.py), never the original itself
             ref = basedon.ref_dir(a.builds_on)
             if os.path.isdir(ref):
@@ -1022,6 +1115,7 @@ class Backend(QObject):
             on_text=lambda t: self._chatAdd.emit(n, "claude", t),
             on_tool=lambda t: self._chatAdd.emit(n, "tool", t),
             on_done=lambda r, res, err: self._runDone.emit(n, r, res, err or ""),
+            on_usage=lambda r: self._usageLive.emit(n, r.usage["context"] or 0),
             extra_args=extra_args or claude_run.NO_GIT_WRITES)
         run.ai_label = ai.label()
         self._runs[n] = run
@@ -1038,6 +1132,7 @@ class Backend(QObject):
         on_finished = self._finished.pop(name, None)
         if run.session:
             claude_run.set_session(name, run.session)
+        self._count_usage(name, run)
         if err:
             self.chatAdd(name, "error", err)
         elif result and result.get("is_error"):
@@ -1060,10 +1155,88 @@ class Backend(QObject):
             self._queue.clear()
             self._set_patch_line("")
 
+    def _on_usage_live(self, name, ctx):
+        if ctx and name in self._runs:
+            self._live[name] = ctx
+            self.usageChanged.emit()
+
+    def _count_usage(self, name, run):
+        self._live.pop(name, None)
+        u = getattr(run, "usage", None)
+        if not u:
+            return
+        if u["input"] or u["output"] or u["context"]:
+            self._usage[name] = usage.add(self._usage.get(name), u, run.provider)
+        if u["limits"]:
+            self._usage.setdefault("_limits", {})[run.provider] = {"limits": u["limits"], "at": int(time.time())}
+        if u["window"]:   # the size, for the meter during the next chat's first run
+            self._usage.setdefault("_window", {})[run.provider] = u["window"]
+        try:
+            usage.save(self._usage)
+        except OSError:
+            pass
+        self.usageChanged.emit()
+
+    # ── Settings: the AI's skills (aiskills.py) and when New chat lights up ──
+    @Property(int, notify=skillsChanged)
+    def newChatAt(self):
+        """The context % at which New chat is highlighted (setup.json newchat_at, 50–90, default 70)."""
+        v = (setup.load() or {}).get("newchat_at", 70)
+        return v if isinstance(v, int) and 50 <= v <= 90 else 70
+
+    @Slot(int)
+    def setNewChatAt(self, pct):
+        setup.save(newchat_at=max(50, min(90, int(pct))))
+        self.skillsChanged.emit()
+
+    @Slot(result=str)
+    def skillsState(self):
+        return json.dumps(aiskills.listing(), ensure_ascii=False)
+
+    @Slot(bool)
+    def setSkillsBuiltin(self, on):
+        setup.save(skills_builtin=bool(on))
+        self.skillsChanged.emit()
+
+    @Slot(str, result=str)
+    def newSkill(self, name):
+        """A new skill of the user's from the template, opened with the system's program: "" or the error."""
+        try:
+            path = aiskills.new_skill(name)
+        except OSError as e:
+            return str(e)
+        if not path:
+            return i18n.t("You already have a skill with that name.")
+        self.skillsChanged.emit()
+        err = editor.open_path(path)
+        return "" if err in ("", "none") else err
+
+    @Slot()
+    def openSkillsFolder(self):
+        os.makedirs(aiskills.OWN, exist_ok=True)
+        editor.open_path(aiskills.OWN)
+
+    @Slot(str, result=str)
+    def chatUsage(self, name):
+        """The chat's tokens and context + the chosen AI's quota: {chat: {input, output, context, window, provider},
+        limits: [{window, used, resets}], at}."""
+        prov = ai.load()["provider"]
+        chat = self._usage.get(name) or {} if name in self._started else {}   # the first message starts a new chat
+        if chat.get("provider") not in (None, prov):
+            chat = {}
+        if self._live.get(name):   # during a run: the context now, the size from the last run
+            chat = dict(chat, context=self._live[name],
+                        window=chat.get("window") or (self._usage.get("_window") or {}).get(prov))
+        lim = (self._usage.get("_limits") or {}).get(prov) or {}
+        return json.dumps({"chat": chat, "limits": lim.get("limits") or [], "at": lim.get("at")})
+
     @Slot(str)
     def newChat(self, name):
         if name in self._runs:
             return
+        if self._usage.pop(name, None) is not None:
+            usage.save(self._usage)
+            self.usageChanged.emit()
         claude_run.set_session(name, None)
         self._started.add(name)
         self._open.discard(name)
@@ -1197,6 +1370,9 @@ class Backend(QObject):
             self._reload()
             return
         name = d["name"]
+        if name == helper.Target.name:   # the helper was installed, updated or removed
+            self._check_helper()
+            return
         if not self._addon(name):
             a = registry.load().get(name)
             if a:

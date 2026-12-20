@@ -115,6 +115,8 @@ def main():
             app.quit()
         QTimer.singleShot(int(os.environ.get("GOBLINADDON_SHOT_MS", "6000")), grab)
     ret = app.exec()
+    from gcpanel import build  # noqa: PLC0415
+    build.close_notifications()   # a click on one left open could start a second GoblinAddon
     del engine   # QML first, then backend – otherwise the bindings warn about "backend of null" on close
     return ret
 

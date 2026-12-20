@@ -12,6 +12,7 @@ Item {
     id: page
     property var addon: null
     property var chat: []
+    property var attachments: []   // pictures pasted into the chat input (gcpanel/paste.py): [{path, url, name}]
     property bool running: false
     property string interfaceNo
     property string icon
@@ -354,11 +355,6 @@ Item {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: -1 }
                 spacing: 4
                 AiPicker { id: aiPicker; overlay: page; anchors.verticalCenter: parent.verticalCenter }
-                Btn {
-                    text: qsTr("New chat")
-                    enabledState: !page.running && page.chat.length > 0
-                    onClicked: { backend.newChat(page.name); page.note(qsTr("New chat – the previous one is under History.")); }
-                }
                 Btn { text: qsTr("History"); onClicked: page.action("history") }
                 Btn {   // Code yourself: collapse the chat so the editor gets the space
                     visible: page.sideChat
@@ -388,7 +384,7 @@ Item {
             clip: true
             ListView {
                 id: list
-                anchors { top: parent.top; left: parent.left; right: parent.right; bottom: inputRow.top; leftMargin: 18; rightMargin: 6; topMargin: 1 }
+                anchors { top: parent.top; left: parent.left; right: parent.right; bottom: attachRow.top; leftMargin: 18; rightMargin: 6; topMargin: 1 }
                 rightMargin: 14
                 topMargin: 16
                 bottomMargin: 8
@@ -396,9 +392,36 @@ Item {
                 spacing: 10
                 boundsBehavior: Flickable.StopAtBounds
                 model: page.chat
+                // Stays at the bottom while you are there, also when a line grows after it came (rich text is laid
+                // out late, the "working" line goes) – once was not enough and the last reply ended a bit up.
+                // Scrolled up yourself (wheel, drag, scrollbar): it stays, and "New reply ↓" shows instead.
                 property bool atEnd: true
-                onMovementEnded: atEnd = contentY + height >= contentHeight - 30
-                onCountChanged: if (atEnd || count <= 1) Qt.callLater(positionViewAtEnd)
+                property bool unseen: false       // a reply came while scrolled up
+                property bool pinning: false
+                property real lastHeight: 0
+                property int lastCount: 0
+                function nearEnd() { return contentY + height >= originY + contentHeight + bottomMargin - 30; }
+                function toEnd() {
+                    pinning = true;
+                    positionViewAtEnd();
+                    pinning = false;
+                    lastHeight = contentHeight;
+                    lastCount = count;
+                }
+                function follow() { if (atEnd) { toEnd(); settle.restart(); } }
+                // only the user moves the view when the content is the same size: a reset or growth is not a scroll
+                onContentYChanged: if (!pinning && contentHeight === lastHeight && count === lastCount) {
+                    atEnd = nearEnd();
+                    if (atEnd) unseen = false;
+                }
+                onContentHeightChanged: { if (atEnd) Qt.callLater(follow); else lastHeight = contentHeight; }
+                onHeightChanged: if (atEnd) Qt.callLater(follow)
+                onCountChanged: {
+                    if (atEnd || count <= 1) Qt.callLater(follow);
+                    else { unseen = true; lastCount = count; }
+                }
+                onAtEndChanged: if (atEnd) unseen = false
+                Timer { id: settle; interval: 120; onTriggered: list.follow() }   // the last late layout
                 G.FastWheel { flick: list }
                 delegate: ChatLine {
                     required property var modelData
@@ -436,6 +459,14 @@ Item {
                 }
             }
             Scroll { flick: list }
+            // a reply came while scrolled up: back to the bottom
+            Btn {
+                visible: list.unseen && !list.atEnd
+                primary: true
+                anchors { horizontalCenter: list.horizontalCenter; bottom: list.bottom; bottomMargin: 10 }
+                text: qsTr("New reply ↓")
+                onClicked: { list.atEnd = true; list.unseen = false; list.follow(); }
+            }
 
             // empty: one line about what the chat is
             Text {
@@ -451,6 +482,49 @@ Item {
                 lineHeight: 1.2
             }
 
+            // the pasted pictures, sent with the next message: a small preview, × takes one away
+            Flow {
+                id: attachRow
+                anchors { left: parent.left; right: parent.right; bottom: inputRow.top; leftMargin: 14; rightMargin: 14; bottomMargin: page.attachments.length ? 8 : 0 }
+                height: page.attachments.length ? implicitHeight : 0
+                spacing: 8
+                Repeater {
+                    model: page.attachments
+                    delegate: Rectangle {
+                        required property var modelData
+                        required property int index
+                        width: 76
+                        height: 56
+                        radius: 4
+                        color: "#10151E"
+                        border.width: 1
+                        border.color: "#2A3445"
+                        Image {
+                            anchors { fill: parent; margins: 3 }
+                            source: parent.modelData.url
+                            fillMode: Image.PreserveAspectCrop
+                            asynchronous: true
+                            sourceSize.width: 140
+                        }
+                        Rectangle {
+                            anchors { top: parent.top; right: parent.right; margins: 2 }
+                            width: 18
+                            height: 18
+                            radius: 9
+                            color: xArea.containsMouse ? accent.color : "#0C1017"
+                            Text { anchors.centerIn: parent; text: "×"; color: "#E6ECF5"; font.pixelSize: 13 }
+                            MouseArea {
+                                id: xArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: { const a = page.attachments.slice(); a.splice(index, 1); page.attachments = a; }
+                            }
+                        }
+                    }
+                }
+            }
+
             Row {
                 id: inputRow
                 anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 1 }
@@ -461,11 +535,140 @@ Item {
                     v2: true
                     v2Color: "#10151E"
                     height: 50
-                    width: parent.width - (sendBtn.visible ? sendBtn.width + parent.spacing + 8 : 0)
+                    width: parent.width - (meter.visible ? meter.width + parent.spacing : 0)
+                           - (newChatBtn.visible ? newChatBtn.width + parent.spacing + 8 : 0) - (sendBtn.visible ? sendBtn.width + parent.spacing + 8 : 0)
                     fontSize: G.Type.small + 1
-                    hint: page.running ? qsTr("%1 is working …").arg(backend.aiName) : qsTr("Write to %1 in %2 …  (Enter sends)").arg(backend.aiName).arg(page.name)
+                    hint: page.running ? qsTr("%1 is working …").arg(backend.aiName) : qsTr("Write to %1 in %2 …  (Enter sends, Ctrl+V pastes a screenshot)").arg(backend.aiName).arg(page.name)
                     field.enabled: !page.running
                     onAccepted: page.send()
+                    Component.onCompleted: field.objectName = "chatInput"   // Ctrl+V with a picture (gcpanel/paste.py)
+                }
+                // how full the chat's context is (tokens, quota on hover) – gcpanel/usage.py
+                Item {
+                    id: meter
+                    property var u: ({ "chat": {}, "limits": [] })
+                    function reload() { u = JSON.parse(backend.chatUsage(page.name)); }
+                    Connections { target: backend; function onUsageChanged() { meter.reload(); } function onAiChanged() { meter.reload(); } }
+                    Connections { target: page; function onNameChanged() { meter.reload(); } }
+                    Component.onCompleted: reload()
+                    readonly property var c: u.chat || {}
+                    readonly property real fill: c.window ? Math.min(1, (c.context || 0) / c.window) : -1
+                    readonly property int tokens: (c.input || 0) + (c.output || 0)
+                    readonly property bool full: fill >= backend.newChatAt / 100
+                    readonly property real quota: (u.limits || []).reduce((m, l) => Math.max(m, l.used || 0), 0)
+                    function k(n) { return n >= 1e6 ? (n / 1e6).toFixed(1) + " M" : n >= 1000 ? Math.round(n / 1000) + " k" : String(n); }
+                    function win(w) { return w === "five_hour" ? qsTr("5 hours") : w === "seven_day" ? qsTr("week") : w; }
+                    visible: tokens > 0 || (c.context || 0) > 0 || quota > 0
+                    width: visible ? meterRow.implicitWidth + 16 : 0
+                    height: 28
+                    anchors.verticalCenter: parent.verticalCenter
+                    Row {
+                        id: meterRow
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 6
+                        Rectangle {   // the bar
+                            visible: meter.fill >= 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 36
+                            height: 4
+                            radius: 2
+                            color: "#1C2431"
+                            Rectangle {
+                                width: Math.max(2, parent.width * Math.max(0, meter.fill))
+                                height: parent.height
+                                radius: 2
+                                color: meter.full ? accent.color : "#5C6880"
+                            }
+                        }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: meter.fill >= 0 ? qsTr("context %1 %").arg(Math.round(meter.fill * 100))
+                                                  : (meter.c.context || meter.tokens) > 0 ? qsTr("%1 tokens").arg(meter.k(meter.c.context || meter.tokens)) : ""
+                            color: meter.full ? accent.text : meterArea.containsMouse ? "#C9D2DE" : "#7D899C"
+                            font.family: "IBM Plex Sans"
+                            font.pixelSize: G.Type.meta + 1
+                        }
+                        Text {   // the quota only when it is getting close
+                            visible: meter.quota >= 0.8
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: qsTr("quota %1 %").arg(Math.round(meter.quota * 100))
+                            color: meter.quota >= 0.95 ? accent.errorBright : "#D9A54A"
+                            font.family: "IBM Plex Sans"
+                            font.pixelSize: G.Type.meta + 1
+                        }
+                    }
+                    MouseArea { id: meterArea; anchors.fill: parent; hoverEnabled: true }
+                    Rectangle {   // the details on hover
+                        visible: meterArea.containsMouse
+                        parent: page
+                        z: 100
+                        readonly property point at: meterArea.containsMouse ? meter.mapToItem(page, meter.width, 0) : Qt.point(0, 0)
+                        x: Math.max(8, at.x - width)
+                        y: at.y - height - 6   // above the input
+                        width: 300
+                        height: tipCol.implicitHeight + 20
+                        radius: 8
+                        color: "#0F141C"
+                        border.color: "#222B3A"
+                        Column {
+                            id: tipCol
+                            x: 12
+                            y: 10
+                            width: parent.width - 24
+                            spacing: 4
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                visible: meter.fill >= 0
+                                text: qsTr("The context: %1 of %2 tokens. %3 resends all of it with every message.")
+                                    .arg(meter.k(meter.c.context || 0)).arg(meter.k(meter.c.window || 0)).arg(backend.aiName)
+                                      + (meter.c.setting ? " " + qsTr("%1 summarises the chat at %2 (your setting: %3).")
+                                            .arg(backend.aiName).arg(meter.k(meter.c.window || 0)).arg(meter.c.setting) : "")
+                                color: "#C9D2DE"
+                                font.family: "IBM Plex Sans"
+                                font.pixelSize: G.Type.meta + 1
+                            }
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                visible: meter.tokens > 0
+                                text: qsTr("This chat so far: %1 tokens in, %2 out (most of what goes in is cached and cheaper).")
+                                    .arg(meter.k(meter.c.input || 0)).arg(meter.k(meter.c.output || 0))
+                                color: "#8B98AD"
+                                font.family: "IBM Plex Sans"
+                                font.pixelSize: G.Type.meta + 1
+                            }
+                            Repeater {
+                                model: meter.u.limits || []
+                                Text {
+                                    required property var modelData
+                                    width: parent.width
+                                    text: qsTr("Quota, %1: %2 % used").arg(meter.win(modelData.window)).arg(Math.round((modelData.used || 0) * 100))
+                                          + (modelData.resets ? "  ·  " + qsTr("resets %1").arg(new Date(modelData.resets * 1000).toLocaleString(Qt.locale(), "ddd HH:mm")) : "")
+                                    color: (modelData.used || 0) >= 0.8 ? "#D9A54A" : "#8B98AD"
+                                    font.family: "IBM Plex Sans"
+                                    font.pixelSize: G.Type.meta + 1
+                                }
+                            }
+                            Text {
+                                width: parent.width
+                                wrapMode: Text.Wrap
+                                text: meter.full ? qsTr("Getting full: start a New chat for the next task – the old one stays under History.")
+                                                 : qsTr("A New chat (or /clear) per task keeps it small.")
+                                color: meter.full ? accent.text : "#5C6880"
+                                font.family: "IBM Plex Sans"
+                                font.pixelSize: G.Type.meta + 1
+                            }
+                        }
+                    }
+                }
+                Btn {   // next to the meter: a new chat when this one is getting full (same as /clear, and to History)
+                    id: newChatBtn
+                    visible: !page.running && page.chat.length > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: qsTr("New chat")
+                    selected: meter.full
+                    onClicked: { backend.newChat(page.name); page.note(qsTr("New chat – the previous one is under History.")); }
                 }
                 Btn {
                     id: sendBtn
@@ -699,10 +902,14 @@ Item {
         fileView.request("close");
     }
     function send() {
-        if (page.running || field.text.trim() === "")
+        if (page.running || (field.text.trim() === "" && !page.attachments.length))
             return;
-        backend.send(page.name, field.text);
+        if (page.attachments.length)
+            backend.sendWithImages(page.name, field.text, JSON.stringify(page.attachments.map(a => a.path)));
+        else
+            backend.send(page.name, field.text);
         field.text = "";
+        page.attachments = [];
         list.atEnd = true;
     }
     function loadDiff() {
@@ -711,6 +918,10 @@ Item {
         diffView.loadedFor = page.name + "|" + (page.addon.recent && page.addon.recent.length ? page.addon.recent[0][0] : "");
         diffView.html = "<span style='color:#7D899C'>" + qsTr("Reading …") + "</span>";
         backend.recentDiff(page.name);
+    }
+    Connections {
+        target: backend
+        function onImagesPasted(data) { page.attachments = page.attachments.concat(JSON.parse(data)); }
     }
     Connections {
         target: backend
@@ -732,6 +943,7 @@ Item {
     onCodingChanged: if (tab === "chat" || tab === "files") tab = coding ? "files" : "chat"
     onNameChanged: {
         logAll = false;
+        attachments = [];
         viewing = fileView.dirty && fileView.name === name;   // unsaved stays until you come back
         list.atEnd = true;
         Qt.callLater(list.positionViewAtEnd);

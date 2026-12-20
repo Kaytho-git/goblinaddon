@@ -22,6 +22,7 @@
 - Chat with an AI right inside each addon's folder: Claude, ChatGPT (Codex) or Gemini – pick model and effort per chat.
 - The AI follows the addon's own rules (`AGENTS.md` / `CLAUDE.md`) and can never commit, tag or push. Every change waits for you.
 - Lua errors from the game (BugSack, or the optional GoblinAddon helper addon if you do not have BugSack – Settings) go straight to the chat: "find the cause and fix it". The helper also gives your addons a debug log: `if GoblinAddon_Log then GoblinAddon_Log("hp", hp) end` shows up on the addon's page after /reload.
+- Errors in other people's addons are listed too, with a ready report (addon, version, stack) to copy and send to their developer.
 - The AI checks WoW's API on your computer before it uses a function, event or frame type – no guessing from what it learned before the patch, no web searches (see *The WoW API, built in*).
 
 **Code yourself**

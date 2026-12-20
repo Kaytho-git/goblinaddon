@@ -33,6 +33,16 @@ Rectangle {
         .concat(need.map(a => ({ "kind": "addon", "a": a })))
         .concat(done.length ? [{ "kind": "group", "title": need.length ? qsTr("DONE") : qsTr("ALL DONE"), "count": done.length }] : [])
         .concat(done.map(a => ({ "kind": "addon", "a": a })))
+        .concat(others.length ? [{ "kind": "group", "title": qsTr("ERRORS IN OTHER ADDONS"), "count": others.length }] : [])
+        .concat(others.map(o => ({ "kind": "other", "o": o })))
+    // errors in addons that are not in the list (gcpanel/bugs.py others): to send to their developer
+    readonly property var others: {
+        const d = JSON.parse(backend.otherBugs || "{}");
+        return Object.keys(d).map(k => ({ "folder": k, "title": d[k].info.title || k, "version": d[k].info.version || "",
+                                           "count": d[k].errors.length }))
+            .filter(o => query === "" || o.title.toLowerCase().indexOf(query) >= 0 || o.folder.toLowerCase().indexOf(query) >= 0)
+            .sort((x, y) => x.title.localeCompare(y.title));
+    }
 
     readonly property int tocLeft: addons.filter(a => a.tocMissing && a.tocMissing.length).length
     readonly property bool allRead: addons.every(a => a.loaded)
@@ -204,6 +214,34 @@ Rectangle {
                 font.underline: tocArea.containsMouse
                 MouseArea { id: tocArea; anchors { fill: parent; margins: -4 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: menu.action("patch") }
             }
+            // the helper addon (gcpanel/helper.py), only when installed: ✓, or "update" in accent → the update plan.
+            // The separator is its own grey text, so only the word is the link (no underline: lighter on hover).
+            Row {
+                id: helperRow
+                readonly property var st: JSON.parse(backend.helperInfo || "{}")
+                readonly property bool old: st.status === "outdated"
+                visible: st.status === "current" || old
+                Text {
+                    text: " · "
+                    color: "#566173"
+                    font.family: "IBM Plex Mono"
+                    font.pixelSize: G.Type.meta
+                }
+                Text {
+                    text: helperRow.old ? qsTr("Helper: update") : qsTr("Helper ✓")
+                    color: helperRow.old ? (helperArea.containsMouse ? Qt.lighter(accent.text, 1.25) : accent.text)
+                         : helperArea.containsMouse ? "#C9D2DE" : "#566173"
+                    font.family: "IBM Plex Mono"
+                    font.pixelSize: G.Type.meta
+                    MouseArea {
+                        id: helperArea
+                        anchors { fill: parent; margins: -4 }
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: menu.action(helperRow.old ? "helper" : "settings")
+                    }
+                }
+            }
             Text {
                 text: menu.busy.length ? " · " + qsTr("reading (%1)").arg(menu.busy.length) : menu.fetchedAt > 0 ? " · " + qsTr("fetched %1").arg(menu.ago(menu.fetchedAt)) : " · " + qsTr("not fetched")
                 color: "#566173"
@@ -257,7 +295,7 @@ Rectangle {
         delegate: Loader {
             required property var modelData
             width: list.width - (bar.needed ? 8 : 0)
-            sourceComponent: modelData.kind === "group" ? groupRow : addonRow
+            sourceComponent: modelData.kind === "group" ? groupRow : modelData.kind === "other" ? otherRow : addonRow
             property var row: modelData
         }
         footer: Text {
@@ -287,6 +325,41 @@ Rectangle {
                 font.weight: Font.DemiBold
                 font.pixelSize: 11
                 font.letterSpacing: 1.6
+            }
+        }
+    }
+    Component {
+        id: otherRow
+        Rectangle {
+            id: orow
+            readonly property var o: row.o
+            width: parent ? parent.width : 0
+            height: 34
+            color: oArea.containsMouse ? "#0F141C" : "transparent"
+            Text {
+                x: 16
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width - x - oCount.width - 28
+                elide: Text.ElideRight
+                text: orow.o.folder === "(Blizzard)" ? qsTr("Blizzard's own files") : orow.o.folder === "(?)" ? qsTr("Unknown addon") : orow.o.title
+                color: oArea.containsMouse ? "#C9D2DE" : "#8B98AD"
+                font.family: "IBM Plex Sans"
+                font.pixelSize: G.Type.meta + 1
+            }
+            Text {
+                id: oCount
+                anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
+                text: orow.o.count === 1 ? qsTr("1 error") : qsTr("%1 errors").arg(orow.o.count)
+                color: accent.errorBright
+                font.family: "IBM Plex Sans"
+                font.pixelSize: G.Type.meta + 1
+            }
+            MouseArea {
+                id: oArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: menu.action("other:" + orow.o.folder)
             }
         }
     }

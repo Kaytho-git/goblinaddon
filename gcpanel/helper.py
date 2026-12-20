@@ -8,6 +8,7 @@ The source is helper/!GoblinAddon_Helper/; the {…} in it (Interface, the chat 
 in when it is installed. Installing, updating and removing are release.Plans: the helper's own folder in AddOns only.
 """
 import os
+import re
 import shutil
 
 from . import release, setup, toc
@@ -15,7 +16,7 @@ from .i18n import t as tr
 
 FOLDER = "!GoblinAddon_Helper"
 SV = "GoblinAddonHelperDB"
-VERSION = "1.1.0"
+VERSION = "1.4.0"
 SOURCE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "helper", FOLDER)
 
 
@@ -30,9 +31,17 @@ def render(interface):
         "{INTERFACE}": str(interface or ""),
         "{VERSION}": VERSION,
         "{NOTES}": tr("Catches Lua errors for GoblinAddon when BugSack is not installed."),
-        "{ONE}": _lua_str(tr("new Lua error in %s – /reload to see it in GoblinAddon.")),
-        "{MANY}": _lua_str(tr("%d new Lua errors – /reload to see them in GoblinAddon.")),
+        "{ONE}": _lua_str(tr("new Lua error in %s – /galog errors shows it (GoblinAddon after /reload).")),
+        "{MANY}": _lua_str(tr("%d new Lua errors – /galog errors shows them (GoblinAddon after /reload).")),
         "{ERRORS_EMPTY}": _lua_str(tr("No Lua errors saved.")),
+        "{ERRORS_TITLE}": _lua_str(tr("Lua errors")),
+        "{ERRORS_PREV}": _lua_str(tr("Previous")),
+        "{ERRORS_NEXT}": _lua_str(tr("Next")),
+        "{ERRORS_SELECT}": _lua_str(tr("Select all")),
+        "{ERRORS_CLEAR}": _lua_str(tr("Clear")),
+        "{ERRORS_CLEARED}": _lua_str(tr("The error list is empty.")),
+        "{ERRORS_RELOAD}": _lua_str(tr("Reload")),
+        "{ERRORS_RELOAD_TEXT}": _lua_str(tr("Reload to send it to GoblinAddon")),
         "{ERRORS_BUGSACK}": _lua_str(tr("BugSack catches the errors – open it with /bugsack.")),
         "{LOG_EMPTY}": _lua_str(tr("The log is empty. Your addons write to it with GoblinAddon_Log(...).")),
     }
@@ -43,6 +52,12 @@ def render(interface):
             text = text.replace(k, v)
         out[name] = text
     return out
+
+
+def unfilled(files):
+    """Placeholders left in the rendered files ({ERRORS_TITLE} …): the running program is older than the helper's
+    source (updated from git but not restarted). Then nothing is installed."""
+    return sorted({m for text in files.values() for m in re.findall(r"\{[A-Z_]+\}", text)})
 
 
 def target(wow_root):
@@ -66,12 +81,16 @@ def state(wow_root, interface):
     if not wow_root or not os.path.isdir(setup.addons_dir(wow_root)):
         return {"status": "nowow", "buggrabber": False, "folder": ""}
     dest = target(wow_root)
+    version = ""
     if not os.path.isdir(dest):
         status = "missing"
     else:
         want = render(interface)
         status = "current" if all(_read(os.path.join(dest, n)) == t for n, t in want.items()) else "outdated"
-    return {"status": status, "buggrabber": has_buggrabber(wow_root), "folder": dest}
+        m = re.search(r"^## Version:\s*(\S+)", _read(os.path.join(dest, FOLDER + ".toc")) or "", re.M)
+        version = m.group(1) if m else ""
+    return {"status": status, "buggrabber": has_buggrabber(wow_root), "folder": dest, "version": version,
+            "latest": VERSION}
 
 
 class Target:
@@ -91,7 +110,13 @@ def install_plan(wow_root, interface):
         p.blockers.append(tr("The WoW folder is not set (Settings → Change …)."))
         return p, Target
     dest = target(wow_root)
-    for name, text in render(interface).items():
+    files = render(interface)
+    left = unfilled(files)
+    if left:
+        p.blockers.append(tr("GoblinAddon was updated but not restarted – restart it, then install the helper. ({left})",
+                             left=", ".join(left)))
+        return p, Target
+    for name, text in files.items():
         path = os.path.join(dest, name)
         old = _read(path) or ""
         if old != text:

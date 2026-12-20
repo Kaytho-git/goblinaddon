@@ -227,6 +227,93 @@ Pop {
                 }
             }
 
+            // ── The AI: skills (gcpanel/aiskills.py) and when New chat lights up (the meter by the input) ──
+            Column {
+                id: skCol
+                width: parent.width
+                spacing: 10
+                property var st: ({ "builtin": [], "own": [], "builtinOn": true })
+                property string err: ""
+                function reload() { st = JSON.parse(backend.skillsState()); }
+                Connections { target: backend; function onSkillsChanged() { skCol.reload(); } }
+                Component.onCompleted: reload()
+                Connections { target: set; function onVisibleChanged() { if (set.visible) skCol.reload(); } }
+                Heading {
+                    title: qsTr("Skills for the AI")
+                    desc: qsTr("Short guides the AI reads only when a task fits – only their names and descriptions go with each message. Add your own: a folder with a SKILL.md in your skills folder; the same name as one of GoblinAddon's replaces it. They are used with every AI and stay when GoblinAddon is updated.")
+                }
+                Column {
+                    width: parent.width
+                    spacing: 4
+                    Repeater {
+                        model: skCol.st.builtin.concat(skCol.st.own.map(o => Object.assign({ "own": true }, o)))
+                        Text {
+                            required property var modelData
+                            width: parent.width
+                            elide: Text.ElideRight
+                            textFormat: Text.StyledText
+                            readonly property bool off: !modelData.own && (!skCol.st.builtinOn || modelData.replaced)
+                            text: "<b>" + modelData.name + "</b>  "
+                                  + (modelData.own ? (modelData.ok ? qsTr("yours") : qsTr("yours – needs a name and a description at the top"))
+                                     : modelData.replaced ? qsTr("replaced by yours") : !skCol.st.builtinOn ? qsTr("off") : "GoblinAddon")
+                            color: modelData.own && !modelData.ok ? accent.errorBright : off ? "#566173" : "#C9D2DE"
+                            font.family: "IBM Plex Sans"
+                            font.pixelSize: G.Type.small
+                        }
+                    }
+                }
+                Flow {
+                    width: parent.width
+                    spacing: 6
+                    Btn {
+                        text: skCol.st.builtinOn ? qsTr("GoblinAddon's skills: on") : qsTr("GoblinAddon's skills: off")
+                        selected: skCol.st.builtinOn
+                        onClicked: backend.setSkillsBuiltin(!skCol.st.builtinOn)
+                    }
+                    Btn { soft: true; text: qsTr("Open your skills folder"); onClicked: backend.openSkillsFolder() }
+                    G.FlatField {
+                        id: skName
+                        width: 200
+                        height: 34
+                        hint: qsTr("name of a new skill")
+                        onAccepted: newSkillBtn.clicked()
+                    }
+                    Btn {
+                        id: newSkillBtn
+                        soft: true
+                        enabledState: skName.text.trim() !== ""
+                        text: qsTr("New skill")
+                        onClicked: { skCol.err = backend.newSkill(skName.text); if (!skCol.err) skName.text = ""; }
+                    }
+                }
+                Text {
+                    visible: skCol.err !== ""
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    text: skCol.err
+                    color: accent.errorBright
+                    font.family: "IBM Plex Sans"
+                    font.pixelSize: G.Type.small
+                }
+                Item { width: 1; height: 8 }
+                Heading {
+                    title: qsTr("New chat reminder")
+                    desc: qsTr("New chat by the input lights up when the chat's context is this full. A new chat per task keeps every message cheaper.")
+                }
+                Row {
+                    spacing: 6
+                    Repeater {
+                        model: [50, 60, 70, 80, 90]
+                        Btn {
+                            required property int modelData
+                            text: modelData + " %"
+                            selected: backend.newChatAt === modelData
+                            onClicked: backend.setNewChatAt(modelData)
+                        }
+                    }
+                }
+            }
+
             // ── The helper addon in AddOns (gcpanel/helper.py): Lua errors from the game without BugSack ──
             Column {
                 width: parent.width
@@ -234,8 +321,8 @@ Pop {
                 visible: set.helperS.status !== undefined && set.helperS.status !== "nowow"
                 Heading {
                     title: qsTr("Lua errors from the game")
-                    desc: (set.helperS.status === "current" ? qsTr("The GoblinAddon helper is installed. It catches the game's Lua errors and writes a line in the chat when one happens; GoblinAddon shows them after /reload. Your addons can also write to a debug log with GoblinAddon_Log(...).")
-                           : set.helperS.status === "outdated" ? qsTr("The GoblinAddon helper is installed, but a newer one is available.")
+                    desc: (set.helperS.status === "current" ? qsTr("The GoblinAddon helper %1 is installed.").arg(set.helperS.version || "") + " " + qsTr("It catches the game's Lua errors and writes a line in the chat when one happens; GoblinAddon shows them after /reload. Your addons can also write to a debug log with GoblinAddon_Log(...).")
+                           : set.helperS.status === "outdated" ? qsTr("The GoblinAddon helper %1 is installed; %2 is available.").arg(set.helperS.version || "?").arg(set.helperS.latest || "?")
                            : qsTr("Optional: a small helper addon catches the game's Lua errors and writes a line in the chat when one happens (not needed if you have BugSack), and gives your addons a debug log, GoblinAddon_Log(...). GoblinAddon shows both after /reload. Nothing is installed unless you choose to."))
                           + (set.helperS.buggrabber ? " " + qsTr("BugSack is installed – GoblinAddon already reads its errors.") : "")
                 }

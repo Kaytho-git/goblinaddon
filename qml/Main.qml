@@ -93,6 +93,8 @@ Window {
             historyPop.show(n);
         else if (what === "lint")
             lintPop.show(n);
+        else if (what.indexOf("other:") === 0)
+            othersPop.show(what.slice(6));
         else if (what === "patch")
             patchPop.show();
         else if (what === "collapse")
@@ -192,6 +194,7 @@ Window {
     HistoryPop {
         id: historyPop
     }
+    OthersPop { id: othersPop }
     LintPop {
         id: lintPop
         onOpenAt: (path, line) => { addonPage.tab = "files"; addonPage.openFile(path, line); }

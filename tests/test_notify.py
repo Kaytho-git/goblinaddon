@@ -39,3 +39,14 @@ def test_backend_falls_back_to_qt(monkeypatch):
 def test_tray_without_qapplication_does_nothing():
     """Without QApplication (e.g. in the tests) or without a system tray: no crash, just False."""
     assert backend.Backend._tray_notify(types.SimpleNamespace(), "WoW", "patch") is False
+
+
+def test_close_notifications_at_quit():
+    """A notification still waiting when the window closes is closed, so a click on it cannot start a new window."""
+    import subprocess
+    import sys
+    from gcpanel import build
+    p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])
+    build._open.append(p)
+    build.close_notifications()
+    assert p.wait(timeout=5) is not None and build._open == []
