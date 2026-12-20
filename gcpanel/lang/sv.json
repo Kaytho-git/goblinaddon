@@ -770,5 +770,18 @@
  "New chat by the input lights up when the chat's context is this full. A new chat per task keeps every message cheaper.": "Ny chatt vid skrivrutan lyser upp när chattens kontext är så här full. En ny chatt per uppgift gör varje meddelande billigare.",
  "You already have a skill with that name.": "Du har redan en skill med det namnet.",
  "GoblinAddon's skills: on": "GoblinAddons skills: på",
- "GoblinAddon's skills: off": "GoblinAddons skills: av"
+ "GoblinAddon's skills: off": "GoblinAddons skills: av",
+ "Downloading … %1 % (%2 of %3 MB)": "Laddar ner … %1 % (%2 av %3 MB)",
+ "Ready – Restart now puts the new version in place and starts it.": "Klart – Starta om nu sätter den nya versionen på plats och startar den.",
+ "This is not a downloaded GoblinAddon ({path}) – download the new version instead.": "Det här är inte ett nedladdat GoblinAddon ({path}) – ladda ner den nya versionen i stället.",
+ "GoblinAddon may not write next to itself ({path}) – download the new version instead, or move GoblinAddon to a folder of your own.": "GoblinAddon får inte skriva bredvid sig själv ({path}) – ladda ner den nya versionen i stället, eller flytta GoblinAddon till en egen mapp.",
+ "The download stopped at {done} of {size} bytes.": "Nedladdningen stannade vid {done} av {size} byte.",
+ "The downloaded file is not the one on GitHub (sha256 differs) – nothing was changed.": "Den nedladdade filen är inte den som finns på GitHub (sha256 skiljer sig) – inget har ändrats.",
+ "The download does not contain GoblinAddon as expected – nothing was changed.": "Nedladdningen innehåller inte GoblinAddon som väntat – inget har ändrats.",
+ "The release has no file for this system.": "Releasen har ingen fil för det här systemet.",
+ "Version {v}: {name} ({mb} MB) from GitHub, unpacked next to the program in {parent}. Restart now then closes GoblinAddon, puts the new version in place of {root}, starts it and removes the old one. Your settings, chats and addons are not in that folder and stay as they are.": "Version {v}: {name} ({mb} MB) från GitHub, uppackad bredvid programmet i {parent}. Starta om nu stänger sedan GoblinAddon, sätter den nya versionen i stället för {root}, startar den och tar bort den gamla. Dina inställningar, chattar och addons ligger inte i den mappen och blir kvar som de är.",
+ "GitHub gives no checksum for the file – it is only checked for its size.": "GitHub anger ingen kontrollsumma för filen – bara storleken kontrolleras.",
+ "Download {name}": "Ladda ner {name}",
+ "Unpack the new version next to the program": "Packa upp den nya versionen bredvid programmet",
+ "Remove the downloaded file (the unpacked version waits for the restart)": "Ta bort den nedladdade filen (den uppackade versionen väntar på omstarten)"
 }

@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from . import adopt, ai, aiskills, paste, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, look, newaddon, norelease, patchreport, popdata, proc, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, usage, wowapi, wowcheck
+from . import adopt, ai, aiskills, paste, selfupdate, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, look, newaddon, norelease, patchreport, popdata, proc, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, usage, wowapi, wowcheck
 
 
 def dot(st):
@@ -104,6 +104,8 @@ class Backend(QObject):
     _baseSeenDone = Signal(str)
     _ciDone = Signal(str, object)   # from the thread: addon, package.build_status (the upload on GitHub)
     updateChanged = Signal()     # the update of GoblinAddon itself (update.py): checked / being checked
+    _updateProgress = Signal(float, float)   # the download (selfupdate.py), from the thread
+    updateProgress = Signal(float, float)    # → the Update box
     updateFound = Signal(str)    # something new was found just now (short text for win.say)
     updateApplied = Signal(str)  # json {ok, log, pip}
     _updateDone = Signal(object)
@@ -191,6 +193,7 @@ class Backend(QObject):
         self._update_checking = False
         self._update_seen = set()    # what has already been announced (once per new thing)
         self._updateDone.connect(self._on_update)
+        self._updateProgress.connect(self.updateProgress)   # queued to the GUI thread
         self._update_timer = QTimer(self)
         self._update_timer.setInterval(3 * 3600 * 1000)   # every third hour, and at start (start_update_checks)
         self._update_timer.timeout.connect(self.checkUpdate)
@@ -424,6 +427,8 @@ class Backend(QObject):
     # ── update of GoblinAddon itself (update.py) ──
     def start_update_checks(self):
         """From goblinaddon.py (not in a test shot): check shortly after start and then every third hour."""
+        if update.frozen():   # what a finished swap left next to the program
+            self._thread(lambda: selfupdate.cleanup())
         QTimer.singleShot(8000, self.checkUpdate)
         self._update_timer.start()
 
@@ -458,21 +463,28 @@ class Backend(QObject):
             n = len(info["changes"])
             self.updateFound.emit(i18n.t("GoblinAddon has an update ({n} new) – click Update in the list.", n=n))
 
+    def _update_plan(self):
+        """Source: git pull. Prebuilt: download + unpack next to the program (selfupdate.py), swap at the restart."""
+        if self._update.get("kind") == "release":
+            return selfupdate.plan(self._update, progress=lambda done, size: self._updateProgress.emit(done, size))
+        return update.plan(self._update if self._update.get("kind") == "git" else None)
+
     @Slot(result=str)
     def updatePlan(self):
-        """The plan (source code): JSON {ok, text}. Changes nothing."""
-        p = update.plan(self._update if self._update.get("kind") == "git" else None)
+        """The plan: JSON {ok, text}. Changes nothing."""
+        p = self._update_plan()
         return json.dumps({"ok": p.ok, "text": release.describe(p)}, ensure_ascii=False)
 
     @Slot()
     def applyUpdate(self):
         """Runs the plan (git pull --ff-only) in a thread → updateApplied {ok, log, pip}."""
         def work():
-            p = update.plan(self._update if self._update.get("kind") == "git" else None)
-            rc, before, _ = update._git("rev-parse", "HEAD", timeout=10)
+            p = self._update_plan()
+            git = self._update.get("kind") == "git"
+            rc, before, _ = update._git("rev-parse", "HEAD", timeout=10) if git else (1, "", "")
             try:
                 log = release.execute(p, None)
-                pip = rc == 0 and update.requirements_changed(before)
+                pip = git and rc == 0 and update.requirements_changed(before)
                 self.updateApplied.emit(json.dumps({"ok": True, "log": log, "pip": pip,
                                                     "command": proc.pip_command("-r", os.path.join(update.HERE, "requirements.txt"))}))
             except Exception as e:  # noqa: BLE001 – StepError/RuntimeError/OSError: shown in the box
@@ -483,6 +495,10 @@ class Backend(QObject):
     def restartApp(self):
         """Restart after the update: the same program with the same arguments, then this one closes."""
         from PySide6.QtCore import QProcess  # noqa: PLC0415
+        if update.frozen() and selfupdate.ready():   # prebuilt: the script swaps the folders once this one has quit
+            if selfupdate.launch(selfupdate.write_script(selfupdate.install_root(), os.getpid())):
+                QGuiApplication.quit()
+                return
         args = sys.argv[1:] if update.frozen() else [os.path.abspath(sys.argv[0]), *sys.argv[1:]]
         if QProcess.startDetached(sys.executable, args):
             QGuiApplication.quit()

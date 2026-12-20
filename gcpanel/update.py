@@ -164,13 +164,16 @@ def check_release():
     newer.sort(key=lambda r: _parse(r["tag_name"]), reverse=True)
     changes = [{"title": r.get("name") or r["tag_name"], "body": _release_body(r.get("body")),
                 "when": r.get("published_at", "")} for r in newer]
-    url = ""
+    url, asset = "", {}
     if newer:
         want = ASSET.get(sys.platform if sys.platform in ASSET else "linux")
-        url = next((a["browser_download_url"] for a in newer[0].get("assets", []) if a.get("name") == want),
-                   newer[0].get("html_url", ""))
+        a = next((a for a in newer[0].get("assets", []) if a.get("name") == want), None)
+        url = a["browser_download_url"] if a else newer[0].get("html_url", "")
+        if a:   # for the update in place (selfupdate.py): the file, its size and GitHub's sha256
+            asset = {"name": a.get("name"), "url": a["browser_download_url"], "size": a.get("size") or 0,
+                     "digest": a.get("digest") or ""}
     return {"kind": "release", "available": bool(newer), "changes": changes, "current": cur,
-            "latest": newer[0]["tag_name"] if newer else cur, "url": url}
+            "latest": newer[0]["tag_name"] if newer else cur, "url": url, "asset": asset}
 
 
 def check():

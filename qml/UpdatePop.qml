@@ -1,6 +1,7 @@
 // Update of GoblinAddon itself (gcpanel/update.py): what is new on GitHub, then Update.
 // Source: commits that are not here (title + body), the plan (git pull --ff-only) shown first, then restart.
-// Prebuilt: the releases newer than this version, and Download (the file for this system).
+// Prebuilt: the releases newer than this version; Update downloads, checks and unpacks it next to the program
+// (gcpanel/selfupdate.py, shown first), Restart now swaps the folders. Where it cannot (no write access): Download.
 import QtQuick
 import "Goblin" as G
 
@@ -11,6 +12,8 @@ Pop {
     property var planInfo: ({ "ok": false, "text": "" })
     property string phase: ""        // "" | "running" | "done" | "failed"
     property var result: ({})
+    property real got: 0             // the download (selfupdate.py)
+    property real total: 0
     title: qsTr("Update GoblinAddon")
     sub: !info.available ? qsTr("GoblinAddon is up to date (%1).").arg(info.current || "?")
          : git ? qsTr("%1 new on GitHub since your version (%2).").arg(info.changes.length).arg(info.current || "?")
@@ -18,11 +21,13 @@ Pop {
     boxW: 860
     boxH: 760
     locked: phase === "running"
-    onInfoChanged: if (visible && git && phase === "") planInfo = JSON.parse(backend.updatePlan())   // Kolla igen
+    onInfoChanged: if (visible && phase === "") planInfo = JSON.parse(backend.updatePlan())   // Check again
     function show() {
         phase = "";
         result = {};
-        planInfo = git ? JSON.parse(backend.updatePlan()) : { "ok": true, "text": "" };
+        got = 0;
+        total = 0;
+        planInfo = JSON.parse(backend.updatePlan());
         open();
     }
     function when(v) {
@@ -31,6 +36,7 @@ Pop {
     }
     Connections {
         target: backend
+        function onUpdateProgress(done, size) { up.got = done; up.total = size; }
         function onUpdateApplied(j) {
             up.result = JSON.parse(j);
             up.phase = up.result.ok ? "done" : "failed";
@@ -95,7 +101,7 @@ Pop {
             }
             // ── source: the plan that runs (CLAUDE.md: everything that changes something is shown first) ──
             Rectangle {
-                visible: up.git && up.info.available === true && up.phase === ""
+                visible: up.info.available === true && up.phase === "" && up.planInfo.text !== ""
                 width: col.width
                 height: planText.implicitHeight + 24
                 radius: 6
@@ -147,7 +153,7 @@ Pop {
                 }
             }
             Text {
-                visible: !up.git && up.info.available === true
+                visible: !up.git && up.info.available === true && !up.planInfo.ok
                 width: col.width
                 wrapMode: Text.Wrap
                 text: qsTr("Download opens the new version in the browser. Unpack it and replace the old GoblinAddon – your settings and addons are kept (they are not stored next to the program).")
@@ -159,7 +165,8 @@ Pop {
     }
     G.FlatScrollBar { flick: fl; margin: 0; trackColor: "transparent" }
 
-    statusText: phase === "running" ? qsTr("Updating …") : phase === "done" ? qsTr("Updated – restart to use the new version.")
+    statusText: phase === "running" ? (total > 0 ? qsTr("Downloading … %1 % (%2 of %3 MB)").arg(Math.floor(got * 100 / total)).arg(Math.round(got / 1e6)).arg(Math.round(total / 1e6)) : qsTr("Updating …"))
+                : phase === "done" ? (git ? qsTr("Updated – restart to use the new version.") : qsTr("Ready – Restart now puts the new version in place and starts it."))
                 : info.checking ? qsTr("Checking …") : ""
     buttons: [
         Btn {
@@ -169,7 +176,7 @@ Pop {
             onClicked: backend.checkUpdate()
         },
         Btn {
-            visible: up.git && up.info.available === true && up.phase === ""
+            visible: up.info.available === true && up.phase === "" && (up.git || up.planInfo.ok)
             primary: true
             enabledState: up.planInfo.ok
             text: qsTr("Update")
@@ -182,7 +189,7 @@ Pop {
             onClicked: backend.restartApp()
         },
         Btn {
-            visible: !up.git && up.info.available === true
+            visible: !up.git && up.info.available === true && !up.planInfo.ok
             primary: true
             text: qsTr("Download")
             onClicked: backend.openUpdateDownload()
