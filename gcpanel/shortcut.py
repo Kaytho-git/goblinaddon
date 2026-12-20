@@ -5,7 +5,9 @@
   The file name = app.setDesktopFileName("goblinaddon"), so the window belongs with the entry (icon in the taskbar).
 - Windows (prebuilt): GoblinAddon.lnk in the Start menu (%APPDATA%\\Microsoft\\Windows\\Start Menu\\Programs).
 - Mac: nothing – GoblinAddon.app is dragged to Applications, like every Mac program.
-Written only when it is missing or points wrong (the program has moved), in a thread at start. Not in test mode.
+Written only when it is missing, points to this program with other details, or points to a program that no longer
+exists (moved or removed) – never taken from another GoblinAddon that still exists (e.g. a prebuilt one downloaded
+to try, next to the one from source: the last one started must not win). In a thread at start. Not in test mode.
 """
 import os
 import subprocess
@@ -54,6 +56,41 @@ def desktop_entry():
     ])
 
 
+def _unquote(arg):
+    if len(arg) >= 2 and arg[0] == arg[-1] == '"':
+        arg = arg[1:-1]
+        for ch in ("$", "`", '"', "\\"):
+            arg = arg.replace("\\" + ch, ch)
+    return arg
+
+
+def _exec_target(text):
+    """The program a .desktop entry starts: goblinaddon.py from source, else the program itself. "" if none."""
+    for line in text.splitlines():
+        if line.startswith("Exec="):
+            import shlex  # noqa: PLC0415
+            try:
+                argv = [_unquote(a) if a.startswith('"') else a for a in shlex.split(line[5:], posix=False)]
+            except ValueError:
+                return ""
+            script = [a for a in argv if a.endswith("goblinaddon.py")]
+            return script[0] if script else (argv[0] if argv else "")
+    return ""
+
+
+def _ours():
+    argv, _ = command()
+    return argv[-1]
+
+
+def _taken(target):
+    """True if the entry belongs to another GoblinAddon that still exists – then it is left alone."""
+    if not target:
+        return False
+    same = os.path.normcase(os.path.realpath(target)) == os.path.normcase(os.path.realpath(_ours()))
+    return not same and os.path.exists(target)
+
+
 def linux_path():
     base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
     return os.path.join(base, "applications", "goblinaddon.desktop")
@@ -76,8 +113,9 @@ def ensure():
         path, text = linux_path(), desktop_entry()
         try:
             with open(path, encoding="utf-8") as f:
-                if f.read() == text:
-                    return None
+                old = f.read()
+            if old == text or _taken(_exec_target(old)):
+                return None
         except OSError:
             pass
         os.makedirs(os.path.dirname(path), exist_ok=True)
@@ -92,8 +130,9 @@ def ensure():
         marker = os.path.join(setup.STATE_DIR, "shortcut.txt")   # which program the shortcut points to
         try:
             with open(marker, encoding="utf-8") as f:
-                if f.read() == sys.executable and os.path.isfile(path):
-                    return None
+                old = f.read()
+            if os.path.isfile(path) and (old == sys.executable or _taken(old)):
+                return None
         except OSError:
             pass
         argv, cwd = command()

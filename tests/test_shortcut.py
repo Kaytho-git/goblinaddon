@@ -43,6 +43,22 @@ def test_moved_program_fixes_entry_and_replaces_dead_link(linux, tmp_path):
     assert shortcut.ensure() == str(linux) and "/old/place" not in linux.read_text()
 
 
+def test_another_install_keeps_the_entry(linux, monkeypatch, tmp_path):
+    """A prebuilt GoblinAddon downloaded to try must not take the entry from the one from source (or back)."""
+    other = tmp_path / "Hämtningar" / "Goblin Addon" / "GoblinAddon"
+    other.parent.mkdir(parents=True)
+    other.write_text("")
+    monkeypatch.setattr(shortcut.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(shortcut.sys, "executable", str(other))
+    shortcut.ensure()
+    monkeypatch.setattr(shortcut.sys, "frozen", False)
+    monkeypatch.setattr(shortcut.sys, "executable", "/usr/bin/python3")
+    assert shortcut._exec_target(linux.read_text()) == str(other)
+    assert shortcut.ensure() is None and str(other) in linux.read_text()   # it still exists → left alone
+    other.unlink()
+    assert shortcut.ensure() == str(linux) and "goblinaddon.py" in linux.read_text()   # gone → taken over
+
+
 def test_quoting():
     assert shortcut._quote('a "b" $c') == '"a \\"b\\" \\$c"'
 
