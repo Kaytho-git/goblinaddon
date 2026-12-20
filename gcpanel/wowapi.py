@@ -18,7 +18,7 @@ import tarfile
 import time
 import urllib.request
 
-from . import setup
+from . import net, setup
 
 DATA = os.path.join(setup.STATE_DIR, "wowapi")
 INDEX = os.path.join(DATA, "index.json")
@@ -205,7 +205,7 @@ def build_index(archive, ketho):
 # ── the fetch ──
 def _get(url, timeout=120):
     req = urllib.request.Request(url, headers={"User-Agent": "GoblinAddon"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with net.urlopen(req, timeout) as r:
         return r.read()
 
 

@@ -20,7 +20,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-from . import gitinfo, proc, release
+from . import gitinfo, net, proc, release
 from .i18n import t as tr
 
 REPO = "Kaytho-git/goblinaddon"   # the program's own repo (where the releases app-v* are)
@@ -137,7 +137,7 @@ def _api(path):
     req = urllib.request.Request(f"https://api.github.com/{path}",
                                  headers={"Accept": "application/vnd.github+json", "User-Agent": "GoblinAddon"})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        with net.urlopen(req, TIMEOUT) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
         if e.code not in (401, 403, 404):

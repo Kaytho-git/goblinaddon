@@ -171,7 +171,7 @@ def test_api_private_repo_uses_gh(monkeypatch):
     def run(argv, **kw):
         seen["argv"] = argv
         return subprocess.CompletedProcess(argv, 0, json.dumps(RELEASES), "")
-    monkeypatch.setattr(update.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(update.net, "urlopen", urlopen)
     monkeypatch.setattr(update.proc, "resolve", lambda argv: argv)
     monkeypatch.setattr(update.subprocess, "run", run)
     assert update._api("repos/x/y/releases") == RELEASES
@@ -198,3 +198,9 @@ def test_report_url():
     assert q["template"] == "bug_report.yml" and q["version"] == "1.2.3 (source code)" and q["os"]
     tpl = open(os.path.join(os.path.dirname(__file__), "..", ".github", "ISSUE_TEMPLATE", "bug_report.yml")).read()
     assert "id: version" in tpl and "id: os" in tpl                         # the fields the link fills in
+
+
+def test_https_context_has_certificates():
+    """The prebuilt program's OpenSSL may find no root certificates – net.py adds the system's bundle and certifi."""
+    from gcpanel import net
+    assert net.context().cert_store_stats()["x509_ca"] > 0

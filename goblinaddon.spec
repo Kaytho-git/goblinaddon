@@ -26,7 +26,7 @@ if os.path.isfile("gcpanel/version.txt"):     # written by the build on GitHub (
 a = Analysis(
     ["goblinaddon.py"],
     datas=datas,
-    hiddenimports=["lupa.lua54"],            # luacheck_run (Lua 5.4)
+    hiddenimports=["lupa.lua54", "certifi"],  # luacheck_run (Lua 5.4); net.py (root certificates)
     excludes=["tkinter", "gi", "PySide6.Qt3DCore", "PySide6.QtCharts", "PySide6.QtDataVisualization",
               "PySide6.QtMultimedia", "PySide6.QtBluetooth", "PySide6.QtSensors", "PySide6.QtSerialPort"],
 )
