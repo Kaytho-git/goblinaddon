@@ -81,13 +81,22 @@ require(["vs/editor/editor.main"], function () {
     }
   });
   apiRegister();
-  gaReady = true;
-  if (gaPending) gaShow(gaPending);
+  // Monaco measures the glyph widths when an editor is created: with the bundled font not yet loaded it measures the
+  // fallback font and letters end up clipped or overlapping. Load all faces first, and measure again if one comes later.
+  var faces = ['13px "IBM Plex Mono"', 'italic 13px "IBM Plex Mono"', 'bold 13px "IBM Plex Mono"'];
+  var start = function () {
+    if (gaReady) return;
+    gaReady = true;
+    if (gaPending) gaShow(gaPending);
+  };
+  Promise.all(faces.map(function (f) { return document.fonts.load(f); })).then(start, start);
+  setTimeout(start, 1500);   // never wait for ever
+  document.fonts.addEventListener("loadingdone", function () { monaco.editor.remeasureFonts(); });
 });
 
 var OPTIONS = {
   theme: "goblin", readOnly: false, automaticLayout: true,
-  fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, lineHeight: 20,
+  fontFamily: "'IBM Plex Mono', monospace", fontSize: 13, lineHeight: 20, fontLigatures: false,
   minimap: { enabled: true, renderCharacters: false, scale: 1 },
   scrollBeyondLastLine: false, renderLineHighlight: "line", padding: { top: 8 },
   smoothScrolling: true, contextmenu: true,

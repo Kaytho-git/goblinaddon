@@ -376,13 +376,42 @@ FocusScope {
     }
 
     // ── the file ──
-    Loader {
-        id: loader
+    // The web view is drawn as an image: under the window's zoom (Goblin/Zoom.qml scales the whole layer, 94–104 %) or
+    // at a fractional position Qt resamples that image, and letters lose pixel rows/columns (white text gets a coloured
+    // fringe). So the view undoes the zoom (scale 1/zoom, on whole screen pixels) and the page zooms itself instead
+    // (zoomFactor) – the same size, but the text is rendered sharp by the browser.
+    Item {
+        id: edBox
         anchors { top: aiRow.visible ? aiRow.bottom : ask.visible ? ask.bottom : head.bottom; topMargin: 6; left: parent.left; right: parent.right; bottom: parent.bottom }
-        active: fv.used
-        visible: fv.canShow
-        source: "EditorView.qml"
-        onLoaded: if (fv.canShow) item.show(fv.info)
+        function snap() {
+            if (edBox.width <= 0 || edBox.height <= 0) return;
+            var p = edBox.mapToItem(null, 0, 0), q = edBox.mapToItem(null, edBox.width, edBox.height);
+            var z = (q.x - p.x) / edBox.width;                     // the zoom down to screen pixels
+            var x0 = Math.ceil(p.x - 0.001), y0 = Math.ceil(p.y - 0.001);
+            var x1 = Math.floor(q.x + 0.001), y1 = Math.floor(q.y + 0.001);
+            loader.scale = 1 / z;
+            loader.x = (x0 - p.x) / z;
+            loader.y = (y0 - p.y) / z;
+            loader.width = Math.max(0, x1 - x0);                   // in screen pixels (the loader's scale cancels the zoom)
+            loader.height = Math.max(0, y1 - y0);
+            if (loader.item && Math.abs(loader.item.zoomFactor - z) > 0.001) loader.item.zoomFactor = z;
+        }
+        onXChanged: snap()
+        onYChanged: snap()
+        onWidthChanged: snap()
+        onHeightChanged: snap()
+        Component.onCompleted: snap()
+        // the box also moves when something further out changes (panes, the window, animations) without a signal here:
+        // check again now and then while the editor shows (cheap; unchanged values change nothing)
+        Timer { interval: 300; repeat: true; running: loader.visible && loader.status === Loader.Ready; onTriggered: edBox.snap() }
+        Loader {
+            id: loader
+            transformOrigin: Item.TopLeft
+            active: fv.used
+            visible: fv.canShow
+            source: "EditorView.qml"
+            onLoaded: { edBox.snap(); if (fv.canShow) item.show(fv.info); }
+        }
     }
     Connections {
         target: loader.item
