@@ -225,6 +225,11 @@ AGY_DENY = ["git commit", "git push", "git tag", "git add", "git reset", "git re
             "git clean", "git checkout", "git restore", "git rm"]   # commit/push/tag only from the app
 
 
+# agy's modes are accept-edits, auto and plan ("default" is not one: agy warned and picked its own). Read-only runs
+# use accept-edits too: the rules deny write_file(*) (agy_settings), tested 20 Dec – asked to edit a file it said
+# the deny rule blocked it and changed nothing. plan answered with a plan (or nothing) instead of the answer.
+AGY_READ = "accept-edits"
+
 # the sandbox cannot see GoblinAddon's folder: the lookup (allowed in agy_settings, it only reads) runs outside it
 AGY_API_NOTE = " Run that WoW API lookup with BypassSandbox set to true (it is allowed and only reads)."
 
@@ -256,7 +261,7 @@ class _Agy:
     def argv(self, prompt, session, read_only, add_dirs, extra_args, permission_mode, cwd=None):
         note = panel_note() + AGY_API_NOTE + skills_note()
         a = ["agy", "-p", f"[{note}]\n\n{prompt}" if not session else prompt,
-             "--output-format", "stream-json", "--mode", "default" if read_only else "accept-edits", "--sandbox",
+             "--output-format", "stream-json", "--mode", AGY_READ if read_only else "accept-edits", "--sandbox",
              "--settings", agy_settings(cwd, add_dirs, read_only), *ai.cli_args()]
         for d in add_dirs or ():
             a += ["--add-dir", d]
@@ -401,7 +406,7 @@ def ask_once(prompt, cwd, timeout=240):
         argv = ["codex", "exec", "--json", "--skip-git-repo-check", "--ephemeral", "-s", "read-only",
                 *ai.cli_args(), prompt]
     elif prov == "gemini":
-        argv = ["agy", "-p", prompt, "--output-format", "json", "--mode", "default", "--sandbox",
+        argv = ["agy", "-p", prompt, "--output-format", "json", "--mode", AGY_READ, "--sandbox",
                 "--settings", agy_settings(cwd, tools=False), *ai.cli_args()]
     else:
         argv = ["claude", "-p", prompt, "--output-format", "json", "--tools", "", "--no-session-persistence",

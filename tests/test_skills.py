@@ -42,3 +42,12 @@ def test_each_cli_gets_them():
     for text in (codex, agy[2]):
         assert "wow-lua-error:" in text and os.path.join(active, "skills") in text
     assert "wow-lua-error" not in claude_run._Codex().argv("q", "sess", False, [], [], "auto")[-1]   # first message only
+
+
+def test_agy_read_mode_is_a_real_mode():
+    """agy knows accept-edits, auto and plan; read-only runs deny every write in the rules instead."""
+    a = claude_run._Agy().argv("q", None, True, [], [], "auto", cwd="/tmp")
+    assert a[a.index("--mode") + 1] in ("accept-edits", "auto", "plan")
+    assert "write_file(*)" in a[a.index("--settings") + 1]
+    a = claude_run._Agy().argv("q", None, False, [], [], "auto", cwd="/tmp")
+    assert a[a.index("--mode") + 1] == "accept-edits"
