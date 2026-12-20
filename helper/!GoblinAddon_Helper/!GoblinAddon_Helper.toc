@@ -1,0 +1,11 @@
+## Interface: {INTERFACE}
+## Title: GoblinAddon Helper
+## Notes: {NOTES}
+## Author: GoblinAddon
+## Version: {VERSION}
+## Category: Development Tools
+## OptionalDeps: !BugGrabber
+## LoadSavedVariablesFirst: 1
+## SavedVariables: GoblinAddonHelperDB
+
+Helper.lua

@@ -1,5 +1,6 @@
 """The Lua errors from the game: BugSack/BugGrabber saves them in WTF/Account/*/SavedVariables/!BugGrabber.lua
-(BugGrabberDB.errors: message, stack, locals, time, session, counter). WoW writes the file on /reload and
+(BugGrabberDB.errors: message, stack, locals, time, session, counter), and GoblinAddon's own helper addon
+(helper.py) in !GoblinAddon_Helper.lua (GoblinAddonHelperDB, the same form). WoW writes the files on /reload and
 logout. The file is only read – "Hide" is saved in state/bugs.json (the time of the last hidden error per addon).
 
 An error belongs to an addon when the path in the error (or, for ADDON_ACTION_FORBIDDEN, the name in quotes)
@@ -108,12 +109,18 @@ def parse(text, name):
     return p.value()
 
 
-# ── filerna ──
+# ── the files ──
+SOURCES = {"!BugGrabber.lua": "BugGrabberDB", "!GoblinAddon_Helper.lua": "GoblinAddonHelperDB"}
+
+
 def files(wow_root):
     if not wow_root:
         return []
-    return sorted(glob.glob(os.path.join(wow_root, setup.FLAVOR, "WTF", "Account", "*", "SavedVariables",
-                                         "!BugGrabber.lua")))
+    out = []
+    for name in SOURCES:
+        out += glob.glob(os.path.join(glob.escape(os.path.join(wow_root, setup.FLAVOR, "WTF", "Account")), "*",
+                                      "SavedVariables", glob.escape(name)))
+    return sorted(out)
 
 
 def stamp(wow_root):
@@ -133,7 +140,8 @@ def load(wow_root):
     out, seen = [], set()
     for f in files(wow_root):
         try:
-            db = parse(open(f, encoding="utf-8", errors="replace").read(), "BugGrabberDB") or {}
+            with open(f, encoding="utf-8", errors="replace") as fh:
+                db = parse(fh.read(), SOURCES[os.path.basename(f)]) or {}
         except (OSError, ValueError, IndexError):
             continue
         errs = db.get("errors") or []
@@ -214,7 +222,7 @@ def _clean(msg):
 def prompt(addon_name, errs):
     """The question for the AI the user chose (sent from the chat)."""
     from .i18n import t  # noqa: PLC0415
-    head = "These Lua errors came from the game (BugSack) for {name}. Find the cause in the code and fix it. Explain briefly what was wrong."  # noqa: E501
+    head = "These Lua errors came from the game for {name}. Find the cause in the code and fix it. Explain briefly what was wrong."  # noqa: E501
     parts = [t(head, name=addon_name)]
     for e in errs[:8]:
         parts.append(f"\n{e['message']}  (×{e['count']})\n{e['stack'][:1500]}"

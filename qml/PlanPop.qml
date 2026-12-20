@@ -45,6 +45,7 @@ Pop {
          : kind === "dropunreleased" ? qsTr("Remove the unreleased commits in %1").arg(name)
          : kind === "curseforge" ? qsTr("Release %1 to CurseForge – set up").arg(name)
          : kind === "adopt" ? qsTr("Add an addon you already have")
+         : kind === "helper" ? qsTr("The GoblinAddon helper") : kind === "helperremove" ? qsTr("Remove the GoblinAddon helper")
          : kind === "zip" ? qsTr("Zip %1").arg(name) : qsTr("New addon")
     sub: local ? qsTr("Saves the changes as a new version, only on this computer (no GitHub).")
        : kind === "push" ? qsTr("Sends %1 to GitHub (main). Nothing is tagged.").arg(name)
@@ -56,6 +57,8 @@ Pop {
        : kind === "removeaddon" ? qsTr("%1 is taken out of GoblinAddon's list. Its repo on GitHub is never touched.").arg(name)
        : kind === "zip" ? qsTr("The addon as players get it, in a zip you can upload or share. The addon's files are not changed.")
        : kind === "adopt" ? qsTr("A folder in AddOns that is not in the list. GoblinAddon reads the addon and fills in the rest – its files are never changed.")
+       : kind === "helper" ? qsTr("A small addon in the game's AddOns folder. Only its own folder is written; your addons are not touched.")
+       : kind === "helperremove" ? qsTr("Only the helper's own folder in AddOns is deleted.")
        : kind === "curseforge" ? qsTr("Once, then Release uploads every new version by itself. Nothing is done until you press the button.")
        : kind === "dropunreleased" ? qsTr("The commits since the last release change nothing in the files, so they can be removed – the addon then has nothing unreleased.")
        : kind === "rollback" ? qsTr("The files in %1 become as they were in this version. Nothing is committed – you see the change under Changes and save it with Push / Save version.").arg(name)
@@ -112,7 +115,7 @@ Pop {
                 statusText = info.note;
             if (info.suggest && backend.aiConnected)
                 suggest();
-        } else if (k === "tocadd" || k === "tocremove" || k === "replace" || k === "rollback" || k === "dropunreleased" || k === "zip") {
+        } else if (k === "tocadd" || k === "tocremove" || k === "replace" || k === "rollback" || k === "dropunreleased" || k === "zip" || k === "helper" || k === "helperremove") {
             makePlan();
         } else if (k === "adopt") {
             statusText = qsTr("Reading the AddOns folder …");
@@ -885,6 +888,7 @@ Pop {
                 : pp.kind === "curseforge" ? qsTr("Set up CurseForge")
                 : pp.kind === "adopt" ? qsTr("Add to the list")
                 : pp.kind === "zip" ? qsTr("Make the zip")
+                : pp.kind === "helper" ? qsTr("Install the helper") : pp.kind === "helperremove" ? qsTr("Remove the helper")
                 : pp.kind === "removeaddon" ? (delBox.checked ? qsTr("Remove and delete the files") : qsTr("Remove from the list"))
                 : backend.useGithub ? qsTr("Create the addon and the private repo") : qsTr("Create the addon")
             onClicked: {

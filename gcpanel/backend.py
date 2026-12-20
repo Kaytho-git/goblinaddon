@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from . import adopt, ai, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, i18n, icons, importer, look, newaddon, norelease, patchreport, popdata, proc, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, wowapi, wowcheck
+from . import adopt, ai, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, look, newaddon, norelease, patchreport, popdata, proc, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, wowapi, wowcheck
 
 
 def dot(st):
@@ -354,6 +354,14 @@ class Backend(QObject):
             self._api_json = None
             self.editorApi()   # open editors get the new one
         self.wowapiChanged.emit()
+
+    @Slot(result=str)
+    def helperState(self):
+        """The helper addon (helper.py) for Settings: {status: nowow|missing|current|outdated, buggrabber, folder}."""
+        try:
+            return json.dumps(helper.state(self.reg.wow_root, self.interface_), ensure_ascii=False)
+        except OSError:
+            return json.dumps({"status": "nowow", "buggrabber": False, "folder": ""})
 
     @Property(str, notify=wowapiChanged)
     def wowapiState(self):
@@ -1061,7 +1069,7 @@ class Backend(QObject):
 
     @Slot(str, str, str, result=int)
     def makePlan(self, kind, name, params):
-        """kind = push | release | newaddon | removeaddon | rollback | dropunreleased | curseforge | tocadd | tocremove | newfile | replace. Answer via planReady(token, json)."""
+        """kind = push | release | newaddon | removeaddon | helper | helperremove | rollback | dropunreleased | curseforge | tocadd | tocremove | newfile | replace. Answer via planReady(token, json)."""
         self._token += 1
         token = self._token
         self._plan = None
@@ -1113,6 +1121,10 @@ class Backend(QObject):
                     a = addon
                 elif kind == "removeaddon":
                     plan, a = removeaddon.plan(self.reg, addon, bool(p.get("deleteFiles")))
+                elif kind == "helper":   # the helper addon in AddOns (helper.py): install/update
+                    plan, a = helper.install_plan(self.reg.wow_root, self.interface_)
+                elif kind == "helperremove":
+                    plan, a = helper.remove_plan(self.reg.wow_root)
                 elif kind == "newaddon":
                     plan, a = newaddon.plan(self.reg, p.get("name", ""), p.get("title", ""), p.get("notes", ""),
                                             p.get("slug", ""), self.interface_,

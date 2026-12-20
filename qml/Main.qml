@@ -63,7 +63,7 @@ Window {
         const n = win.current ? win.current.name : "";
         if (what === "push" || what === "release" || what === "dropunreleased" || what === "curseforge" || what === "zip")
             planPop.show(what, n);
-        else if (what === "newaddon" || what === "adopt")
+        else if (what === "newaddon" || what === "adopt" || what === "helper" || what === "helperremove")
             planPop.show(what, "");
         else if (what === "recent")
             addonPage.tab = "diff";
@@ -209,6 +209,7 @@ Window {
         onOpenSetup: { settingsPop.close(); setupPop.show(); }
         onOpenImport: { settingsPop.close(); importPop.show(); }
         onOpenUpdate: { settingsPop.close(); updatePop.show(); }
+        onOpenPlan: kind => { settingsPop.close(); planPop.show(kind, ""); }
     }
     SetupPop {
         id: setupPop

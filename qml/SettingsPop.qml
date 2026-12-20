@@ -12,6 +12,8 @@ Pop {
     signal openSetup()
     signal openImport()
     signal openUpdate()
+    signal openPlan(string kind)
+    property var helperS: ({})
     title: qsTr("Settings")
     sub: qsTr("The program, the language, the editor and the look. Everything but the program changes at once.")
     boxW: 760
@@ -19,7 +21,7 @@ Pop {
     property string pendingEditor: ""   // the program chosen with "Add your own …", waiting for Add/Cancel
     property string editorError: ""
     function chosenEditor(id) { const e = JSON.parse(backend.editorChoice).chosen; return !!e && e.id === id; }
-    function reload() { c = JSON.parse(backend.lookChoice); setupS = JSON.parse(backend.setupState); }
+    function reload() { c = JSON.parse(backend.lookChoice); setupS = JSON.parse(backend.setupState); helperS = JSON.parse(backend.helperState()); }
     function show() { reload(); hovered = ""; pendingEditor = ""; editorError = ""; open(); }
     function programName(url) {   // "file:///…/Sublime%20Text.exe" → "Sublime Text"
         const last = decodeURIComponent(url.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "");
@@ -221,6 +223,35 @@ Pop {
                     Btn {   // the GitHub template with version and system filled in (update.report_url)
                         text: qsTr("Report a problem …")
                         onClicked: backend.reportProblem(updCol.u.current || "")
+                    }
+                }
+            }
+
+            // ── The helper addon in AddOns (gcpanel/helper.py): Lua errors from the game without BugSack ──
+            Column {
+                width: parent.width
+                spacing: 10
+                visible: set.helperS.status !== undefined && set.helperS.status !== "nowow"
+                Heading {
+                    title: qsTr("Lua errors from the game")
+                    desc: (set.helperS.status === "current" ? qsTr("The GoblinAddon helper is installed. It catches the game's Lua errors and writes a line in the chat when one happens; GoblinAddon shows them after /reload.")
+                           : set.helperS.status === "outdated" ? qsTr("The GoblinAddon helper is installed, but a newer one is available.")
+                           : qsTr("Optional: a small helper addon catches the game's Lua errors and writes a line in the chat when one happens; GoblinAddon shows them after /reload. Not needed if you have BugSack. Nothing is installed unless you choose to."))
+                          + (set.helperS.buggrabber ? " " + qsTr("BugSack is installed – GoblinAddon already reads its errors.") : "")
+                }
+                Row {
+                    spacing: 8
+                    Btn {
+                        visible: set.helperS.status !== "current"
+                        primary: set.helperS.status === "outdated" || !set.helperS.buggrabber
+                        soft: !primary
+                        text: set.helperS.status === "outdated" ? qsTr("Update the helper …") : qsTr("Install the helper …")
+                        onClicked: set.openPlan("helper")
+                    }
+                    Btn {
+                        visible: set.helperS.status === "current" || set.helperS.status === "outdated"
+                        text: qsTr("Remove …")
+                        onClicked: set.openPlan("helperremove")
                     }
                 }
             }

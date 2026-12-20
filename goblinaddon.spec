@@ -16,6 +16,7 @@ datas = [
     ("vendor/luacheck", "vendor/luacheck"),  # the bundled luacheck (gcpanel/luacheck_run.py)
     ("gcpanel/lang", "gcpanel/lang"),        # the languages
     ("gcpanel/accents.json", "gcpanel"),     # the accent colours
+    ("helper", "helper"),                    # the helper addon (gcpanel/helper.py) – installed in AddOns on request
     ("icons", "icons"),
     ("fonts", "fonts"),                      # the fonts (goblinaddon.py, editor/index.html) + the licences (OFL)
 ]
