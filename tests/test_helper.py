@@ -42,6 +42,17 @@ def test_install_update_remove(tmp_path):
     release.execute(p, a)
     assert helper.state(root, 120107)["status"] == "current"
 
+    for name in helper.ICONS:   # the minimap button's pictures, copied as bytes
+        icon = os.path.join(helper.target(root), name)
+        with open(icon, "rb") as f:
+            assert len(f.read()) >= 18 + 64 * 64 * 4
+    os.remove(icon)
+    assert helper.state(root, 120107)["status"] == "outdated"
+    p, a = helper.install_plan(root, 120107)
+    assert p.ok and not p.files and len(p.commands) == 1
+    release.execute(p, a)
+    assert helper.state(root, 120107)["status"] == "current"
+
     p, _ = helper.install_plan(root, 120107)
     assert not p.ok   # already up to date
 

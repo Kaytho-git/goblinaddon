@@ -5,7 +5,7 @@
 -- 2. A debug log for your own addons: GoblinAddon_Log(...) – like print, but saved, and shown in GoblinAddon on the
 --    addon that wrote it. Guard the calls, the helper is optional: if GoblinAddon_Log then GoblinAddon_Log("x", x) end
 --    /galog shows the latest log lines in the chat; /galog errors opens the error window, /galog errors clear
---    empties the error list (also the Clear button).
+--    empties the error list (also the Clear button). The minimap button does the same and shows the number of errors.
 -- Installed and updated by GoblinAddon (Settings) – changes here are overwritten. The {…} are filled in then.
 local ADDON = ...
 local CATCH = not BugGrabber    -- BugGrabber catches the errors and GoblinAddon reads its file instead
@@ -53,8 +53,10 @@ local function say()
 end
 
 local popup   -- the error window (further down)
+local updateButton = function() end   -- the minimap button (further down)
 
 local function announce(msg)
+    updateButton()
     if popup then   -- the window must never break the error handler: a failure is said in the chat instead
         local ok, err = pcall(popup)
         if not ok then print(PREFIX .. "error window: " .. tostring(err)) end
@@ -261,6 +263,7 @@ end
 local function clearErrors()
     if db then db.errors = {} end
     pending = {}
+    updateButton()
     print(PREFIX .. T("{ERRORS_CLEARED}", "The error list is empty."))
 end
 
@@ -286,6 +289,8 @@ local function showErrors()
     showError()   -- the newest
 end
 
+local toggleButton   -- the minimap button (further down)
+
 SLASH_GOBLINADDONLOG1 = "/galog"
 SlashCmdList.GOBLINADDONLOG = function(arg)
     if (arg or ""):lower():match("^%s*errors?%s+clear") then
@@ -296,6 +301,10 @@ SlashCmdList.GOBLINADDONLOG = function(arg)
     if (arg or ""):lower():match("^%s*errors?") then
         local ok, err = pcall(showErrors)
         if not ok then print(PREFIX .. "error window: " .. tostring(err)) end
+        return
+    end
+    if (arg or ""):lower():match("^%s*minimap") then
+        toggleButton()
         return
     end
     local log = db and db.log or pendingLog
@@ -309,12 +318,145 @@ SlashCmdList.GOBLINADDONLOG = function(arg)
     end
 end
 
+-- ── the minimap button, and the entry in the game's addon menu (AddonCompartmentFunc in the .toc) ──
+-- GoblinAddon's logo: the puzzle piece is green without errors, red (and the number) with errors from this session.
+-- Click: the error window, right-click: the latest log lines, drag: move it. /galog minimap hides and shows it.
+-- Not with BugSack, which has its own button.
+local ICON = "Interface\\AddOns\\" .. ADDON .. "\\icon.tga"
+local ICON_ERROR = "Interface\\AddOns\\" .. ADDON .. "\\icon-error.tga"
+local CIRCLE = "Interface\\CHARACTERFRAME\\TempPortraitAlphaMask"
+local mini
+if CATCH and Minimap then
+    mini = CreateFrame("Button", "GoblinAddonHelperMinimapButton", Minimap)
+    mini:SetSize(30, 30)
+    mini:SetFrameStrata("MEDIUM")
+    mini:SetFrameLevel(8)
+    mini:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+    mini:RegisterForDrag("LeftButton")
+    mini.Icon = mini:CreateTexture(nil, "ARTWORK")
+    mini.Icon:SetAllPoints()
+    mini.Icon:SetTexture(ICON)
+    local glow = mini:CreateTexture(nil, "HIGHLIGHT")
+    glow:SetAllPoints()
+    glow:SetTexture(CIRCLE)
+    glow:SetVertexColor(1, 1, 1, 0.15)
+    mini.Badge = mini:CreateTexture(nil, "OVERLAY", nil, 1)
+    mini.Badge:SetSize(16, 16)
+    mini.Badge:SetPoint("TOPRIGHT", 4, 4)
+    mini.Badge:SetTexture(CIRCLE)
+    mini.Badge:SetVertexColor(0.8, 0.1, 0.1, 1)
+    mini.Count = mini:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    mini.Count:SetDrawLayer("OVERLAY", 2)
+    mini.Count:SetPoint("CENTER", mini.Badge, "CENTER", 0, 0)
+end
+
+-- the errors from this session, and the newest of them
+local function sessionErrors()
+    local n, newest = 0, nil
+    for _, e in ipairs(db and db.errors or {}) do
+        if e.session == session then n, newest = n + 1, e end
+    end
+    return n, newest
+end
+
+local function placeButton()
+    local saved = db and type(db.minimap) == "table" and db.minimap or {}
+    local angle = math.rad(tonumber(saved.angle) or 200)
+    local x, y = math.cos(angle), math.sin(angle)
+    local w, h = Minimap:GetWidth() / 2 + 5, Minimap:GetHeight() / 2 + 5
+    if GetMinimapShape and GetMinimapShape() == "SQUARE" then   -- out to the edge of the square
+        local far = math.max(math.abs(x), math.abs(y))
+        x, y = x / far, y / far
+    end
+    mini:ClearAllPoints()
+    mini:SetPoint("CENTER", Minimap, "CENTER", x * w, y * h)
+    mini:SetShown(not saved.hide)
+end
+
+local function refreshButton()
+    if not mini then return end
+    local n = sessionErrors()
+    mini.Icon:SetTexture(n > 0 and ICON_ERROR or ICON)
+    mini.Badge:SetShown(n > 0)
+    mini.Count:SetText(n > 99 and "99+" or n > 0 and n or "")
+end
+updateButton = function() pcall(refreshButton) end   -- called while an error is saved: must never cause another
+updateButton()
+
+local function buttonClick(mouseButton)
+    if mouseButton == "RightButton" then
+        SlashCmdList.GOBLINADDONLOG("")
+    elseif win:IsShown() then
+        win:Hide()
+    else
+        SlashCmdList.GOBLINADDONLOG("errors")
+    end
+end
+
+local function buttonTooltip(owner)
+    local n, newest = sessionErrors()
+    GameTooltip:SetOwner(owner, "ANCHOR_LEFT")
+    GameTooltip:SetText("GoblinAddon")
+    if n > 0 then
+        GameTooltip:AddLine(T("{MINI_ERRORS}", "Lua errors this session: %d"):format(n), 1, 0.35, 0.35)
+        local msg = tostring(newest.message)
+        if #msg > 200 then msg = msg:sub(1, 200) .. "…" end
+        GameTooltip:AddLine((msg:gsub("|", "||")), 0.8, 0.8, 0.8, true)
+    elseif CATCH then
+        GameTooltip:AddLine(T("{MINI_NONE}", "No Lua errors this session."), 0.5, 0.8, 0.5)
+    end
+    GameTooltip:AddLine(T("{MINI_CLICK}", "Click: the error window"), 1, 1, 1)
+    GameTooltip:AddLine(T("{MINI_RIGHT}", "Right-click: the latest log lines in the chat"), 1, 1, 1)
+    GameTooltip:Show()
+end
+
+toggleButton = function()
+    if not mini then
+        print(PREFIX .. T("{ERRORS_BUGSACK}", "BugSack catches the errors – open it with /bugsack."))
+        return
+    end
+    if not db then return end
+    if type(db.minimap) ~= "table" then db.minimap = {} end
+    db.minimap.hide = not db.minimap.hide or nil
+    placeButton()
+    print(PREFIX .. (db.minimap.hide and T("{MINI_HIDDEN}", "The minimap button is hidden – /galog minimap shows it again.")
+        or T("{MINI_SHOWN}", "The minimap button is shown.")))
+end
+
+if mini then
+    mini:SetScript("OnClick", function(_, mouseButton) buttonClick(mouseButton) end)
+    mini:SetScript("OnEnter", buttonTooltip)
+    mini:SetScript("OnLeave", function() GameTooltip:Hide() end)
+    local function follow()
+        local mx, my = Minimap:GetCenter()
+        local cx, cy = GetCursorPosition()
+        local scale = Minimap:GetEffectiveScale()
+        if type(db.minimap) ~= "table" then db.minimap = {} end
+        db.minimap.angle = math.deg(math.atan2(cy / scale - my, cx / scale - mx)) % 360
+        placeButton()
+    end
+    mini:SetScript("OnDragStart", function(self)
+        if not db then return end
+        GameTooltip:Hide()
+        self:SetScript("OnUpdate", follow)
+    end)
+    mini:SetScript("OnDragStop", function(self) self:SetScript("OnUpdate", nil) end)
+    mini:SetScript("OnHide", function(self) self:SetScript("OnUpdate", nil) end)
+    Minimap:HookScript("OnSizeChanged", placeButton)
+end
+
+function GoblinAddonHelper_OnMenuClick(_, mouseButton) buttonClick(mouseButton) end
+function GoblinAddonHelper_OnMenuEnter(_, owner) buttonTooltip(owner) end
+function GoblinAddonHelper_OnMenuLeave() GameTooltip:Hide() end
+
 local function flush()
     setup()
     for _, p in ipairs(pending) do store(p[1], p[2], p[3]) end
     pending = {}
     for _, e in ipairs(pendingLog) do addLine(e) end
     pendingLog = {}
+    if mini then placeButton() end
+    updateButton()
 end
 
 -- ── where the errors come from ──
@@ -367,6 +509,7 @@ function events.PLAYER_ENTERING_WORLD()
     frame:UnregisterEvent("PLAYER_ENTERING_WORLD")
     local function go()
         inWorld = true
+        if mini then placeButton() end   -- the UI addons have set the minimap's shape and size by now
         if worldWait then
             worldWait = false
             local ok, err = pcall(popup)

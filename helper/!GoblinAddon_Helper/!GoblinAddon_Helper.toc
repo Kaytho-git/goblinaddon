@@ -4,6 +4,10 @@
 ## Author: GoblinAddon
 ## Version: {VERSION}
 ## Category: Development Tools
+## IconTexture: Interface\AddOns\!GoblinAddon_Helper\icon.tga
+## AddonCompartmentFunc: GoblinAddonHelper_OnMenuClick
+## AddonCompartmentFuncOnEnter: GoblinAddonHelper_OnMenuEnter
+## AddonCompartmentFuncOnLeave: GoblinAddonHelper_OnMenuLeave
 ## OptionalDeps: !BugGrabber
 ## LoadSavedVariablesFirst: 1
 ## SavedVariables: GoblinAddonHelperDB

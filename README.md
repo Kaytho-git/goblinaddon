@@ -27,7 +27,7 @@
 
 **Lua errors from the game**
 - Errors from BugSack – or from the optional GoblinAddon helper addon if you don't use BugSack (*Settings*, nothing is installed unless you choose) – show up on the addon they belong to and go straight to the chat: "find the cause and fix it". *Fixed* clears them without asking the AI.
-- The helper has its own error window in the game: it opens when an error happens (after loading screens and combat), the text can be copied, and *Reload* sends it to GoblinAddon. It also catches Lua warnings, and `/galog errors` opens the list.
+- The helper has its own error window in the game: it opens when an error happens (after loading screens and combat), the text can be copied, and *Reload* sends it to GoblinAddon. It also catches Lua warnings, and `/galog errors` opens the list. Its minimap button turns red and shows the number of errors this session (click = the error window, `/galog minimap` hides it).
 - A debug log for your addons: `if GoblinAddon_Log then GoblinAddon_Log("hp", hp) end` shows up on the addon's page after /reload (`/galog` in the game).
 - Errors in other people's addons are listed too, with a ready report (addon, version, WoW version, stack, locals) to copy and send to their developer.
 - The AI checks WoW's API on your computer before it uses a function, event or frame type – no guessing from what it learned before the patch, no web searches (see *The WoW API, built in*).
