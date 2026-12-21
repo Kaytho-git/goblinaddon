@@ -51,6 +51,7 @@
 
 **Release**
 - Push and Release show exactly what will happen before anything runs: version bump, changelog entry (with an AI draft), commit, tag and push.
+- *Pull* takes down what is on GitHub but not on your computer. You see the commits, files and diff first; your own changes are kept, and it stops if both sides changed the same lines.
 - No changelog file? What you write in Release goes into the release commit, and the workflow puts it on CurseForge. Commits that are nothing for the players (e.g. only lint comments) can be marked *No release needed* – the warning goes quiet until the next commit.
 - A tag starts the addon's own release workflow and uploads to CurseForge. A built-in guide sets that up once: you add the CurseForge API token yourself as a secret on GitHub (the guide opens the right page), enter the project ID, and GoblinAddon adds the workflow.
 - Keys stay out: Push and Save version stop if a file would commit something that looks like a key or password (GitHub, OpenAI, Anthropic or Google tokens, private keys, lines like `api_key = "…"`, `.env` files …) – the key itself is never shown.

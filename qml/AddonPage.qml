@@ -24,7 +24,7 @@ Item {
     property bool viewing: false     // the Files tab shows a file (FileView) instead of the list
     readonly property bool unsaved: fileView.dirty   // something in the editor is not saved (Main asks on close)
     signal closeWindow()             // after Save/Throw away when the window was about to close
-    signal action(string what)      // push | release | history
+    signal action(string what)      // push | pull | release | history
     signal note(string text)
 
     readonly property bool moving: typeof look !== "undefined" && !!look && look.motion === true
@@ -102,6 +102,13 @@ Item {
                 visible: !!(page.addon && page.addon.luacheck)
                 text: "luacheck " + page.addon.luacheck
                 onClicked: page.action("lint")
+            }
+            Btn {   // GitHub → this computer: shows what differs first (pull.plan)
+                readonly property int behind: page.addon && page.addon.behind ? page.addon.behind : 0
+                visible: !!(page.addon && page.addon.loaded && page.addon.repo)
+                text: behind ? qsTr("Pull %1 …").arg(behind) : qsTr("Pull …")
+                primary: behind > 0
+                onClicked: page.action("pull")
             }
             Btn {
                 readonly property bool local: !!(page.addon && page.addon.loaded && !page.addon.repo)

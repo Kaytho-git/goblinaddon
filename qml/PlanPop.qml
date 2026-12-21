@@ -8,7 +8,7 @@ import "Goblin" as G
 
 Pop {
     id: pp
-    property string kind                 // push | release | newaddon | tocadd | tocremove | newfile
+    property string kind                 // push | pull | release | newaddon | tocadd | tocremove | newfile
     property string file                 // tocadd/tocremove: the file (relative to the addon's folder); newfile: suggested folder
     property bool addToc: true           // newfile: add the file to the toc file
     property bool addTocSet: false       // newfile: the user has ticked/unticked it themselves (otherwise by the file extension)
@@ -36,6 +36,7 @@ Pop {
     readonly property bool tocForm: kind === "tocadd" || (kind === "newfile" && addToc)
     readonly property var tocInfo: tocForm && info.tocs && info.tocs.length ? info.tocs[Math.min(tocIdx, info.tocs.length - 1)] : null
     title: local ? qsTr("Save a version of %1").arg(name) : kind === "push" ? qsTr("Push %1").arg(name)
+         : kind === "pull" ? qsTr("Pull %1").arg(name)
          : kind === "release" ? qsTr("Release %1 to CurseForge").arg(name)
          : kind === "tocadd" ? qsTr("Add to the toc") : kind === "tocremove" ? qsTr("Remove from the toc")
          : kind === "newfile" ? qsTr("New file in %1").arg(name)
@@ -49,6 +50,7 @@ Pop {
          : kind === "zip" ? qsTr("Zip %1").arg(name) : qsTr("New addon")
     sub: local ? qsTr("Saves the changes as a new version, only on this computer (no GitHub).")
        : kind === "push" ? qsTr("Sends %1 to GitHub (main). Nothing is tagged.").arg(name)
+       : kind === "pull" ? qsTr("Takes down what is on GitHub but not on this computer. Below you see what differs before anything changes.")
        : kind === "release" ? qsTr("A new tag uploads to CurseForge. Read the preview carefully before you release.")
        : kind === "tocadd" ? qsTr("%1 is in the folder but the game never loads it. The toc file decides the order the files are loaded in.").arg(file)
        : kind === "tocremove" ? qsTr("The toc lists %1, but the file does not exist – the game reports an error for it.").arg(file)
@@ -115,7 +117,7 @@ Pop {
                 statusText = info.note;
             if (info.suggest && backend.aiConnected)
                 suggest();
-        } else if (k === "tocadd" || k === "tocremove" || k === "replace" || k === "rollback" || k === "dropunreleased" || k === "zip" || k === "helper" || k === "helperremove") {
+        } else if (k === "tocadd" || k === "tocremove" || k === "replace" || k === "rollback" || k === "dropunreleased" || k === "pull" || k === "zip" || k === "helper" || k === "helperremove") {
             makePlan();
         } else if (k === "adopt") {
             statusText = qsTr("Reading the AddOns folder …");
@@ -885,6 +887,7 @@ Pop {
                 : pp.kind === "replace" ? qsTr("Replace")
                 : pp.kind === "rollback" ? qsTr("Go back to this version")
                 : pp.kind === "dropunreleased" ? qsTr("Remove the commits")
+                : pp.kind === "pull" ? qsTr("Pull")
                 : pp.kind === "curseforge" ? qsTr("Set up CurseForge")
                 : pp.kind === "adopt" ? qsTr("Add to the list")
                 : pp.kind === "zip" ? qsTr("Make the zip")

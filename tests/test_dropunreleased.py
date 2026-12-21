@@ -69,4 +69,4 @@ def test_stops_when_github_has_more(workspace, tmp_path):
     git(other, "commit", "-qm", "Elsewhere")
     git(other, "push", "-q", "origin", "main")
     p = dropunreleased.plan(a)
-    assert not p.ok and any("fetch" in b for b in p.blockers)
+    assert not p.ok and any("Pull" in b for b in p.blockers)

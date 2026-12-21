@@ -61,7 +61,7 @@ Window {
     // The popups: push | release | recent | history | newaddon | patch | settings (files/commits/recent = tabs)
     function action(what) {
         const n = win.current ? win.current.name : "";
-        if (what === "push" || what === "release" || what === "dropunreleased" || what === "curseforge" || what === "zip")
+        if (what === "push" || what === "pull" || what === "release" || what === "dropunreleased" || what === "curseforge" || what === "zip")
             planPop.show(what, n);
         else if (what === "newaddon" || what === "adopt" || what === "helper" || what === "helperremove")
             planPop.show(what, "");

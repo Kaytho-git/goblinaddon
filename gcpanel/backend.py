@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from . import adopt, ai, aiskills, paste, selfupdate, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, look, newaddon, norelease, patchreport, popdata, proc, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, usage, wowapi, wowcheck
+from . import adopt, ai, aiskills, paste, selfupdate, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, look, newaddon, norelease, patchreport, popdata, proc, pull, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, usage, wowapi, wowcheck
 
 
 def dot(st):
@@ -1283,7 +1283,7 @@ class Backend(QObject):
 
     @Slot(str, str, str, result=int)
     def makePlan(self, kind, name, params):
-        """kind = push | release | newaddon | removeaddon | helper | helperremove | rollback | dropunreleased | curseforge | tocadd | tocremove | newfile | replace. Answer via planReady(token, json)."""
+        """kind = push | pull | release | newaddon | removeaddon | helper | helperremove | rollback | dropunreleased | curseforge | tocadd | tocremove | newfile | replace. Answer via planReady(token, json)."""
         self._token += 1
         token = self._token
         self._plan = None
@@ -1298,6 +1298,8 @@ class Backend(QObject):
                     if addon.repo and p.get("commit") and not msg:
                         plan.blockers.append("Skriv ett commitmeddelande (eller bocka ur commit).")
                     a = addon
+                elif kind == "pull":   # fetches first, so that what is shown is what GitHub has now
+                    plan, a = pull.plan(addon), addon
                 elif kind == "release":
                     plan = release.release_plan(addon, p.get("part", "patch"),
                                                 changelog.parse_draft(p.get("draft", "")))

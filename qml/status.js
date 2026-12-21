@@ -9,7 +9,7 @@ function items(a, iface) {
     const l = [];
     const n = x => x ? x.length : 0;
     if (a.error) l.push([qsTr("error"), qsTr("Error: %1").arg(a.error), "bad"]);
-    if (a.behind) l.push([qsTr("%1 behind GitHub").arg(a.behind), qsTr("origin/%1 is %2 commits ahead – fetch first.").arg(a.branch).arg(a.behind), "bad"]);
+    if (a.behind) l.push([qsTr("%1 behind GitHub").arg(a.behind), qsTr("origin/%1 is %2 commits ahead – press Pull to see what differs.").arg(a.branch).arg(a.behind), "bad"]);
     if (n(a.tocMissing)) l.push([qsTr("toc lacks %1").arg(iface), qsTr("toc without %1: %2").arg(iface).arg(a.tocMissing.join(", ")), "bad"]);
     if (a.bugs) l.push([a.bugs === 1 ? qsTr("1 Lua error") : qsTr("%1 Lua errors").arg(a.bugs), a.bugs === 1 ? qsTr("1 Lua error from the game.") : qsTr("%1 Lua errors from the game.").arg(a.bugs), "bad"]);
     if (a.base && !a.base.installed) l.push([qsTr("%1 missing").arg(a.base.base), qsTr("%1 builds on %2, which is not in AddOns.").arg(a.name).arg(a.base.base), "bad"]);

@@ -24,6 +24,7 @@ class Plan:
     blockers: list = field(default_factory=list)
     warnings: list = field(default_factory=list)
     notes: list = field(default_factory=list)
+    diff: str = ""   # shown last: what git itself will change (pull.py)
 
     @property
     def ok(self):
@@ -61,7 +62,7 @@ def release_plan(addon, part, entries, date=None):
     if gitinfo.tag_exists(addon, tag):
         p.blockers.append(tr("The tag {tag} already exists.", tag=tag))
     if gitinfo.behind(addon):
-        p.blockers.append(tr("origin/{branch} has commits that are not here – fetch them first.", branch=addon.branch))
+        p.blockers.append(tr("origin/{branch} has commits that are not here – press Pull first.", branch=addon.branch))
     last = gitinfo.last_tag(addon)
     since = gitinfo.commits_since(addon, last)
     tracked, untracked = gitinfo.dirty(addon)
@@ -163,7 +164,7 @@ def push_plan(addon, commit_message=None):
     if gitinfo.current_branch(addon) != addon.branch:
         p.blockers.append(tr("Not on {branch}.", branch=addon.branch))
     if gitinfo.behind(addon):
-        p.blockers.append(tr("origin/{branch} has commits that are not here – fetch them first.", branch=addon.branch))
+        p.blockers.append(tr("origin/{branch} has commits that are not here – press Pull first.", branch=addon.branch))
     tracked, untracked = gitinfo.dirty(addon)
     ahead = gitinfo.unpushed(addon)
     # The chat never commits by itself: changed and new files (except .gitignore) go along here, listed in the plan.
@@ -235,6 +236,8 @@ def describe(p, addon=None):
         shown = os.path.basename(rel) if os.path.isabs(rel) else rel
         out += ["", *difflib.unified_diff(a.splitlines(), b.splitlines(), f"a/{shown}", f"b/{shown}",
                                           lineterm="", n=2)]
+    if p.diff:
+        out.append(p.diff)
     return "\n".join(out)
 
 

@@ -44,7 +44,7 @@ def plan(addon):
         elif remote and remote != tag_sha:
             known = gitinfo.git(addon, "merge-base", "--is-ancestor", remote, head).returncode == 0
             if not known:
-                p.blockers.append(tr("GitHub has commits that are not on this computer – fetch first."))
+                p.blockers.append(tr("GitHub has commits that are not on this computer – press Pull first."))
             else:
                 p.warnings.append(tr("The commits are already on GitHub: they are removed there too (force push)."))
                 p.commands.append((tr("Remove them on GitHub too"),
