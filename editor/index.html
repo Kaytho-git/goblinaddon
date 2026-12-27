@@ -22,6 +22,8 @@
   @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-style: italic; src: url("../fonts/IBMPlexMono-Italic.ttf"); }
   @font-face { font-family: "IBM Plex Mono"; font-weight: 700; src: url("../fonts/IBMPlexMono-Bold.ttf"); }
   html, body, #box { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; background: #0A0D13; }
+  /* one pane per editor: the old one stays on top until the new one is drawn (gaShow) */
+  .pane { position: absolute; inset: 0; background: #0A0D13; isolation: isolate; }   /* isolate: Monaco's own z-index stays inside */
   /* the inline diff view: the original's editor shows only as a narrow strip on the left (line numbers are off) */
   .monaco-diff-editor .editor.original { opacity: 0; pointer-events: none; }
 </style>
@@ -32,6 +34,8 @@
 <script src="monaco/vs/loader.js"></script>
 <script>
 var gaReady = false, gaPending = null, gaEditor = null, gaDiff = null, gaPath = "", gaSavedId = 0, gaDirty = false;
+var gaPane = null, gaDropOld = null;   // the editor's element; removes the previous editor (gaShow)
+var gaUpdating = false;                // gaUpdate changes the text: not something the user typed
 var gaLintTimer = null;
 var gaBase = {};   // the lines as they stood when the file was opened/saved (trailing spaces are only removed on other lines)
 
@@ -104,13 +108,17 @@ var OPTIONS = {
   glyphMargin: false, lineNumbersMinChars: 4, lineDecorationsWidth: 12, folding: true, showFoldingControls: "mouseover"
 };
 
-function gaClear() {
-  if (gaEditor) { gaEditor.getModel() && gaEditor.getModel().dispose(); gaEditor.dispose(); gaEditor = null; }
-  if (gaDiff) {
-    var m = gaDiff.getModel();
-    gaDiff.dispose(); gaDiff = null;
-    if (m) { m.original.dispose(); m.modified.dispose(); }
-  }
+// takes the editor out of use and returns what removes it from the page (called when the next one is drawn)
+function gaRetire() {
+  var ed = gaEditor || gaDiff, pane = gaPane;
+  if (!ed) return null;
+  var m = ed.getModel(), models = !m ? [] : gaDiff ? [m.original, m.modified] : [m];
+  gaEditor = gaDiff = gaPane = null;
+  return function () {
+    ed.dispose();
+    models.forEach(function (x) { x.dispose(); });
+    pane.remove();
+  };
 }
 
 // the editor being typed in (in the diff view the new side)
@@ -127,6 +135,7 @@ function gaWire(ed) {
   gaSavedId = model.getAlternativeVersionId();   // undo back to the saved state = not changed
   gaSetDirty(false);
   model.onDidChangeContent(function () {
+    if (gaUpdating) return;
     gaSetDirty(model.getAlternativeVersionId() !== gaSavedId);
     gaLintSoon(700);
   });
@@ -186,19 +195,76 @@ function gaAiWire(ed) {
                                   contextMenuOrder: 3, run: function () { gaAiSend(ed, "ask"); } }));
 }
 
+// the new text into a model that is already shown: only the lines that differ are replaced, so nothing else is redrawn
+function gaSetText(ed, model, text) {
+  var now = model.getLinesContent(), next = text.replace(/^\uFEFF/, "").split(/\r\n|\r|\n/);
+  var crlf = (text.match(/\r\n/g) || []).length > (next.length - 1) / 2;
+  if (next.length > 1 && crlf !== (model.getEOL() === "\r\n"))
+    model.setEOL(crlf ? monaco.editor.EndOfLineSequence.CRLF : monaco.editor.EndOfLineSequence.LF);
+  var a = 0, z = 0, most = Math.min(now.length, next.length);
+  while (a < most && now[a] === next[a]) a++;
+  if (a === now.length && a === next.length) return;
+  while (z < most - a && now[now.length - 1 - z] === next[next.length - 1 - z]) z++;
+  var lines = next.slice(a, next.length - z), last = now.length - z, range, put;   // lines a+1 … last are replaced
+  if (z) {
+    range = new monaco.Range(a + 1, 1, last + 1, 1);
+    put = lines.map(function (l) { return l + "\n"; }).join("");
+  } else if (a) {   // up to the end of the file: from the end of the line before
+    range = new monaco.Range(a, now[a - 1].length + 1, now.length, now[now.length - 1].length + 1);
+    put = lines.map(function (l) { return "\n" + l; }).join("");
+  } else {
+    range = model.getFullModelRange();
+    put = lines.join("\n");
+  }
+  var sels = ed.getSelections();
+  var inside = sels.some(function (x) { return x.endLineNumber > a && x.startLineNumber <= last; });
+  model.pushStackElement();
+  model.pushEditOperations(sels, [{ range: range, text: put }], function () { return sels; });
+  model.pushStackElement();
+  if (inside) ed.setSelections(sels);   // the cursor stood in what was replaced: the same place, not the end of it
+}
+
+// the same file again in the same kind of view (saved, or changed by the AI/git): the editor stays, only the text changes
+function gaUpdate(d) {
+  var ed = gaCode(), model = ed.getModel();
+  gaUpdating = true;
+  try {
+    if (gaDiff) {
+      var orig = gaDiff.getModel().original;
+      if (orig.getValue() !== d.original) orig.setValue(d.original);
+    }
+    gaSetText(ed, model, d.text);
+  } finally { gaUpdating = false; }
+  ed.updateOptions({ readOnly: !!d.readOnly });
+  gaSavedId = model.getAlternativeVersionId();
+  gaSetDirty(false);
+  gaSetBase(d.text);
+  gaLintSoon(0);
+}
+
 // d = {path, text, lang, original (string or null), line, readOnly}
 function gaShow(d) {
   if (!gaReady) { gaPending = d; return; }
   gaPending = null;
-  var keep = d.path && d.path === gaPath && gaCode() ? gaCode().saveViewState() : null;
+  var isDiff = d.original !== null && d.original !== undefined;
+  var same = !!d.path && d.path === gaPath && !!gaCode();
+  if (same && isDiff === !!gaDiff) { gaUpdate(d); return; }
+  var keep = same ? gaCode().saveViewState() : null;
   var hadFocus = keep && gaCode().hasTextFocus();
-  gaClear();
+  var marks = same ? monaco.editor.getModelMarkers({ owner: "goblin", resource: gaCode().getModel().uri }) : [];
+  if (gaDropOld) gaDropOld();   // the one before is still waiting: away with it
+  var retired = gaRetire();
   gaPath = d.path || "";
   if (!keep) SYM_NAMES = {};   // another file: its name comes with the next gaSymbols
+  // the new editor is built under the old one, which goes away once the new one is drawn: otherwise every switch
+  // between plain and diff view (the first change after a commit) blinks
   var box = document.getElementById("box");
+  gaPane = document.createElement("div");
+  gaPane.className = "pane";
+  box.insertBefore(gaPane, box.firstChild);
   var opts = Object.assign({}, OPTIONS, { readOnly: !!d.readOnly });
-  if (d.original !== null && d.original !== undefined) {
-    gaDiff = monaco.editor.createDiffEditor(box, Object.assign(opts, {
+  if (isDiff) {
+    gaDiff = monaco.editor.createDiffEditor(gaPane, Object.assign(opts, {
       renderSideBySide: false, originalEditable: false, renderOverviewRuler: true,
       hideUnchangedRegions: { enabled: false }, renderIndicators: true, renderMarginRevertIcon: false,
       ignoreTrimWhitespace: false }));   // a line that differs only in whitespace shows too
@@ -207,11 +273,12 @@ function gaShow(d) {
     // only one column of line numbers (the file now): the original's margin is the left column in the inline diff view
     gaDiff.getOriginalEditor().updateOptions({ lineNumbers: "off", folding: false, lineDecorationsWidth: 0 });
   } else {
-    gaEditor = monaco.editor.create(box, Object.assign(opts, { value: d.text, language: d.lang }));
+    gaEditor = monaco.editor.create(gaPane, Object.assign(opts, { value: d.text, language: d.lang }));
   }
   var ed = gaCode();
   gaWire(ed);
   gaSetBase(d.text);
+  if (marks.length) monaco.editor.setModelMarkers(ed.getModel(), "goblin", marks);   // until the new check answers
   if (!keep) console.log("GA:marks:0:0");   // the same file again (after saving): the count stays until the answer comes
   gaLintSoon(0);
   if (keep) {
@@ -220,6 +287,15 @@ function gaShow(d) {
   } else if (d.line) {
     ed.revealLineInCenter(d.line); ed.setPosition({ lineNumber: d.line, column: 1 });
   }
+  if (!retired) return;
+  var drop = gaDropOld = function () {
+    if (gaDropOld !== drop) return;
+    gaDropOld = null;
+    retired();
+  };
+  var drawn = function () { requestAnimationFrame(function () { requestAnimationFrame(drop); }); };
+  if (gaDiff) gaDiff.onDidUpdateDiff(drawn); else drawn();
+  setTimeout(drop, 500);   // never wait for ever
 }
 
 function gaValue() { var ed = gaCode(); return ed ? ed.getModel().getValue() : null; }
