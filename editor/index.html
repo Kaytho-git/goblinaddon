@@ -1,9 +1,12 @@
 <!DOCTYPE html>
 <!-- The editor (Monaco, editor/monaco) in a WebEngineView (qml/EditorView.qml). QML calls with runJavaScript:
-     gaShow({path, text, lang, original, line, readOnly}) – original = the file in the latest commit → diff view inside the file (the
-     new side can be edited); the same path again = cursor and scroll stay. gaValue() = the text, gaSaveText() =
-     the text to save (trailing spaces removed on changed lines), gaSaved() =
-     what stands now is saved. Back to QML via the console: "GA:save" (Ctrl+S), "GA:dirty:1|0", "GA:lint" (the text
+     gaShow({key, path, text, lang, original, line, readOnly, keep, force, focus}) – original = the file in the latest commit →
+     diff view inside the file (the new side can be edited); the same key again = cursor and scroll stay.
+     Every open file (tab) has a Monaco model of its own (TABS[key]): what is unsaved, Ctrl+Z, the cursor and the errors
+     stay while another file is shown. keep = the text QML has may be old: only used if the file is not open here.
+     An unsaved text is never replaced, except with force ("Throw away"). gaClose(key) = the tab is closed.
+     gaValue() = the text, gaSaveText(key) = the text to save (trailing spaces removed on changed lines), gaSaved(key) =
+     the text gaSaveText gave is saved. Back to QML via the console: "GA:save" (Ctrl+S), "GA:dirty:1|0:<key>", "GA:lint" (the text
      needs checking: when the file is shown and a moment after typing stops → QML fetches gaLintData() and
      answers with gaMarks(list, version)), "GA:marks:<errors>:<warnings>". gaNextProblem() = to the next error (like F8).
      WoW's API (gcpanel/wowapi.py editor_json): gaApi(data, texts) once → suggestions (C_X., obj:, global names,
@@ -12,6 +15,8 @@
      → "GA:ai:{kind, from, to, code, problems}" (the selection, otherwise the line). The texts: gaAiLabels({…}) from QML.
      The addon's own code (gcpanel/symbols.py): gaSymbols(data) after each check → suggestions, hover, parameter help
      and Ctrl+click (F12) to where it is defined; in another file → "GA:goto:{path, line}" (QML opens it), gaReveal(line).
+     "GA:key:<what>": keys QML acts on (quick = Ctrl+P, symbols = Ctrl+Shift+O, all = Ctrl+T, close = Ctrl+W, next/prev =
+     Ctrl+Tab/Ctrl+Shift+Tab). "GA:uses:{line, col, word}" (Shift+F12) and "GA:rename:{…}" (F2), only in Lua; the texts: gaLabels.
      gaFind() = the search box (Ctrl+F). Ctrl+Shift+F → "GA:findall:<selection>" (search all files, the file list). No network: everything loads from editor/monaco. -->
 <html>
 <head>
@@ -33,17 +38,23 @@
 <script>var require = { paths: { vs: "monaco/vs" } };</script>
 <script src="monaco/vs/loader.js"></script>
 <script>
-var gaReady = false, gaPending = null, gaEditor = null, gaDiff = null, gaPath = "", gaSavedId = 0, gaDirty = false;
+var gaReady = false, gaPending = null, gaEditor = null, gaDiff = null, gaPath = "";
+var TABS = {}, T = null;               // the open files {key: tab}, and the one shown (gaTab)
 var gaPane = null, gaDropOld = null;   // the editor's element; removes the previous editor (gaShow)
 var gaUpdating = false;                // gaUpdate changes the text: not something the user typed
 var gaLintTimer = null;
-var gaBase = {};   // the lines as they stood when the file was opened/saved (trailing spaces are only removed on other lines)
 
 require(["vs/editor/editor.main"], function () {
   // toc: ## Field: value, # comment, file lines
   monaco.languages.register({ id: "toc" });
   monaco.languages.setMonarchTokensProvider("toc", { tokenizer: { root: [
     [/^##\s*[^:]+:/, "keyword"], [/^#.*$/, "comment"], [/\[[^\]]*\]/, "type"], [/.+/, "string"] ] } });
+  monaco.languages.register({ id: "gjson" });
+  monaco.languages.setLanguageConfiguration("gjson", { brackets: [["{", "}"], ["[", "]"]],
+    autoClosingPairs: [{ open: "{", close: "}" }, { open: "[", close: "]" }, { open: "\"", close: "\"" }] });
+  monaco.languages.setMonarchTokensProvider("gjson", { tokenizer: { root: [
+    [/"(?:\\.|[^"\\])*"(?=\s*:)/, "type"], [/"(?:\\.|[^"\\])*"/, "string"], [/-?\d[\d.eE+-]*/, "number"],
+    [/\b(?:true|false|null)\b/, "keyword"], [/[{}\[\],:]/, "delimiter"] ] } });
   monaco.editor.defineTheme("goblin", {
     base: "vs-dark", inherit: true,
     rules: [
@@ -108,15 +119,16 @@ var OPTIONS = {
   glyphMargin: false, lineNumbersMinChars: 4, lineDecorationsWidth: 12, folding: true, showFoldingControls: "mouseover"
 };
 
-// takes the editor out of use and returns what removes it from the page (called when the next one is drawn)
+// takes the editor out of use and returns what removes it from the page (called when the next one is drawn).
+// The file's own model stays with its tab.
 function gaRetire() {
   var ed = gaEditor || gaDiff, pane = gaPane;
   if (!ed) return null;
-  var m = ed.getModel(), models = !m ? [] : gaDiff ? [m.original, m.modified] : [m];
+  var original = gaDiff && gaDiff.getModel() ? gaDiff.getModel().original : null;
   gaEditor = gaDiff = gaPane = null;
   return function () {
     ed.dispose();
-    models.forEach(function (x) { x.dispose(); });
+    if (original) original.dispose();
     pane.remove();
   };
 }
@@ -124,21 +136,56 @@ function gaRetire() {
 // the editor being typed in (in the diff view the new side)
 function gaCode() { return gaDiff ? gaDiff.getModifiedEditor() : gaEditor; }
 
-function gaSetDirty(v) {
-  if (v === gaDirty) return;
-  gaDirty = v;
-  console.log("GA:dirty:" + (v ? 1 : 0));
+function gaSetDirty(t, v) {
+  if (v === t.dirty) return;
+  t.dirty = v;
+  console.log("GA:dirty:" + (v ? 1 : 0) + ":" + t.key);
+}
+
+// a file that is opened: savedId = the model's version that is saved (undo back to it = not changed), saving = the one
+// gaSaveText handed out, base = the lines as they stood when it was opened/saved (trailing spaces are only removed on other
+// lines), view = cursor and scroll while another file is shown, counts = the errors "GA:marks" said last
+function gaTab(d, key) {
+  var model = monaco.editor.createModel(d.text, d.lang);
+  var t = { key: key, path: d.path || "", model: model, savedId: model.getAlternativeVersionId(), saving: null, base: {},
+            view: null, counts: "0:0", dirty: false };
+  TABS[key] = t;
+  gaSetBase(t, d.text);
+  model.onDidChangeContent(function () {
+    if (gaUpdating) return;
+    gaSetDirty(t, model.getAlternativeVersionId() !== t.savedId);
+    if (t === T) gaLintSoon(700);
+  });
+  return t;
+}
+
+var KEY_L = {};   // the right-click menu's texts from QML
+function gaLabels(labels) { KEY_L = labels || {}; if (gaCode()) gaWireNames(gaCode()); }
+
+var gaNameActions = [];
+function gaWireNames(ed) {   // where a name is used, and rename (gcpanel/luarefs.py)
+  gaNameActions.forEach(function (a) { a.dispose(); });
+  gaNameActions = [];
+  function send(what) {
+    var pos = ed.getPosition(), w = ed.getModel().getWordAtPosition(pos);
+    console.log("GA:" + what + ":" + JSON.stringify({ line: pos.lineNumber, col: pos.column, word: w ? w.word : "" }));
+  }
+  gaNameActions.push(ed.addAction({ id: "goblin.uses", label: KEY_L.uses || "Where is it used?",
+    keybindings: [monaco.KeyMod.Shift | monaco.KeyCode.F12], precondition: "editorLangId == lua",
+    contextMenuGroupId: "1_names", contextMenuOrder: 1, run: function () { send("uses"); } }));
+  gaNameActions.push(ed.addAction({ id: "goblin.rename", label: KEY_L.rename || "Rename …",
+    keybindings: [monaco.KeyCode.F2], precondition: "editorLangId == lua",
+    contextMenuGroupId: "1_names", contextMenuOrder: 2, run: function () { send("rename"); } }));
 }
 
 function gaWire(ed) {
-  var model = ed.getModel();
-  gaSavedId = model.getAlternativeVersionId();   // undo back to the saved state = not changed
-  gaSetDirty(false);
-  model.onDidChangeContent(function () {
-    if (gaUpdating) return;
-    gaSetDirty(model.getAlternativeVersionId() !== gaSavedId);
-    gaLintSoon(700);
+  var M = monaco.KeyMod, C = monaco.KeyCode;
+  [[M.CtrlCmd | C.KeyP, "quick"], [M.CtrlCmd | M.Shift | C.KeyO, "symbols"], [M.CtrlCmd | C.KeyT, "all"],
+   [M.CtrlCmd | C.KeyW, "close"], [M.CtrlCmd | C.Tab, "next"], [M.CtrlCmd | M.Shift | C.Tab, "prev"],
+   [M.CtrlCmd | C.PageDown, "next"], [M.CtrlCmd | C.PageUp, "prev"]].forEach(function (k) {
+    ed.addCommand(k[0], function () { console.log("GA:key:" + k[1]); });
   });
+  gaWireNames(ed);
   ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, function () { console.log("GA:save"); });
   // search all files: the selection (one line), otherwise nothing – QML puts it in the file list's search field
   ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyF, function () {
@@ -216,46 +263,48 @@ function gaSetText(ed, model, text) {
     range = model.getFullModelRange();
     put = lines.join("\n");
   }
-  var sels = ed.getSelections();
+  var sels = ed ? ed.getSelections() : [];
   var inside = sels.some(function (x) { return x.endLineNumber > a && x.startLineNumber <= last; });
   model.pushStackElement();
-  model.pushEditOperations(sels, [{ range: range, text: put }], function () { return sels; });
+  model.pushEditOperations(sels, [{ range: range, text: put }], function () { return ed ? sels : null; });
   model.pushStackElement();
   if (inside) ed.setSelections(sels);   // the cursor stood in what was replaced: the same place, not the end of it
 }
 
-// the same file again in the same kind of view (saved, or changed by the AI/git): the editor stays, only the text changes
-function gaUpdate(d) {
-  var ed = gaCode(), model = ed.getModel();
+// the text on disk into an open file (saved, or changed by the AI/git): only what differs changes, Ctrl+Z can take it back
+function gaUpdate(t, d) {
   gaUpdating = true;
-  try {
-    if (gaDiff) {
-      var orig = gaDiff.getModel().original;
-      if (orig.getValue() !== d.original) orig.setValue(d.original);
-    }
-    gaSetText(ed, model, d.text);
-  } finally { gaUpdating = false; }
-  ed.updateOptions({ readOnly: !!d.readOnly });
-  gaSavedId = model.getAlternativeVersionId();
-  gaSetDirty(false);
-  gaSetBase(d.text);
-  gaLintSoon(0);
+  try { gaSetText(t === T ? gaCode() : null, t.model, d.text); } finally { gaUpdating = false; }
+  t.savedId = t.model.getAlternativeVersionId();
+  gaSetBase(t, d.text);
+  gaSetDirty(t, false);
 }
 
-// d = {path, text, lang, original (string or null), line, readOnly}
+// d = {key, path, text, lang, original (string or null), line, readOnly, keep, force, focus}
 function gaShow(d) {
   if (!gaReady) { gaPending = d; return; }
   gaPending = null;
   var isDiff = d.original !== null && d.original !== undefined;
-  var same = !!d.path && d.path === gaPath && !!gaCode();
-  if (same && isDiff === !!gaDiff) { gaUpdate(d); return; }
-  var keep = same ? gaCode().saveViewState() : null;
-  var hadFocus = keep && gaCode().hasTextFocus();
-  var marks = same ? monaco.editor.getModelMarkers({ owner: "goblin", resource: gaCode().getModel().uri }) : [];
+  var key = d.key || d.path || "", t = TABS[key], same = !!t && t === T && !!gaCode();
+  if (!t) t = gaTab(d, key);
+  else if (d.force || !d.keep && !t.dirty) gaUpdate(t, d);
+  if (same && isDiff === !!gaDiff) {   // the editor stays
+    if (gaDiff) {
+      var orig = gaDiff.getModel().original;
+      if (orig.getValue() !== d.original) orig.setValue(d.original);
+    }
+    gaCode().updateOptions({ readOnly: !!d.readOnly });
+    gaLintSoon(0);
+    gaPlace(gaCode(), d);
+    return;
+  }
+  if (T && gaCode()) T.view = gaCode().saveViewState();
+  var hadFocus = same && gaCode().hasTextFocus();
   if (gaDropOld) gaDropOld();   // the one before is still waiting: away with it
   var retired = gaRetire();
-  gaPath = d.path || "";
-  if (!keep) SYM_NAMES = {};   // another file: its name comes with the next gaSymbols
+  T = t;
+  gaPath = t.path;
+  if (!same) SYM_NAMES = {};   // another file: its names come with the next gaSymbols
   // the new editor is built under the old one, which goes away once the new one is drawn: otherwise every switch
   // between plain and diff view (the first change after a commit) blinks
   var box = document.getElementById("box");
@@ -268,25 +317,19 @@ function gaShow(d) {
       renderSideBySide: false, originalEditable: false, renderOverviewRuler: true,
       hideUnchangedRegions: { enabled: false }, renderIndicators: true, renderMarginRevertIcon: false,
       ignoreTrimWhitespace: false }));   // a line that differs only in whitespace shows too
-    gaDiff.setModel({ original: monaco.editor.createModel(d.original, d.lang),
-                      modified: monaco.editor.createModel(d.text, d.lang) });
+    gaDiff.setModel({ original: monaco.editor.createModel(d.original, d.lang), modified: t.model });
     // only one column of line numbers (the file now): the original's margin is the left column in the inline diff view
     gaDiff.getOriginalEditor().updateOptions({ lineNumbers: "off", folding: false, lineDecorationsWidth: 0 });
   } else {
-    gaEditor = monaco.editor.create(gaPane, Object.assign(opts, { value: d.text, language: d.lang }));
+    gaEditor = monaco.editor.create(gaPane, Object.assign(opts, { model: t.model }));
   }
   var ed = gaCode();
   gaWire(ed);
-  gaSetBase(d.text);
-  if (marks.length) monaco.editor.setModelMarkers(ed.getModel(), "goblin", marks);   // until the new check answers
-  if (!keep) console.log("GA:marks:0:0");   // the same file again (after saving): the count stays until the answer comes
+  console.log("GA:marks:" + t.counts);   // until the new check answers
   gaLintSoon(0);
-  if (keep) {
-    ed.restoreViewState(keep);
-    if (hadFocus) ed.focus();
-  } else if (d.line) {
-    ed.revealLineInCenter(d.line); ed.setPosition({ lineNumber: d.line, column: 1 });
-  }
+  if (t.view) ed.restoreViewState(t.view);
+  gaPlace(ed, d);
+  if (hadFocus) ed.focus();
   if (!retired) return;
   var drop = gaDropOld = function () {
     if (gaDropOld !== drop) return;
@@ -298,44 +341,68 @@ function gaShow(d) {
   setTimeout(drop, 500);   // never wait for ever
 }
 
-function gaValue() { var ed = gaCode(); return ed ? ed.getModel().getValue() : null; }
-
-function gaSetBase(text) {
-  gaBase = {};
-  text.split(/\r?\n/).forEach(function (l) { gaBase[l] = true; });
+function gaPlace(ed, d) {
+  if (d.line) { ed.revealLineInCenter(d.line); ed.setPosition({ lineNumber: d.line, column: 1 }); }
+  if (d.focus) ed.focus();
 }
 
-// the text to save: trailing spaces/tabs are removed on lines you changed yourself (lines that did not look like that when the file
-// was opened/saved) – the rest of the file is not touched. As an ordinary edit (Ctrl+Z undoes). Not in Markdown (two
-// trailing spaces = line break).
-function gaSaveText() {
-  var ed = gaCode();
-  if (!ed) return null;
-  var model = ed.getModel();
+// the tab is closed: its text goes away (QML has asked if something was unsaved, and shows the next tab first)
+function gaClose(key) {
+  var t = TABS[key];
+  if (!t) return;
+  if (gaDropOld) gaDropOld();   // the old editor may still have the model
+  if (t === T) {
+    var retired = gaRetire();
+    if (retired) retired();
+    T = null;
+    gaPath = "";
+  }
+  delete TABS[key];
+  t.model.dispose();
+}
+
+function gaValue() { var ed = gaCode(); return ed ? ed.getModel().getValue() : null; }
+
+function gaSetBase(t, text) {
+  t.base = {};
+  text.split(/\r?\n/).forEach(function (l) { t.base[l] = true; });
+}
+
+// the text to save (key = one of the tabs, otherwise the file shown): trailing spaces/tabs are removed on lines you changed
+// yourself (lines that did not look like that when the file was opened/saved) – the rest of the file is not touched. As an
+// ordinary edit (Ctrl+Z undoes). Not in Markdown (two trailing spaces = line break).
+function gaSaveText(key) {
+  var t = key ? TABS[key] : T;
+  if (!t) return null;
+  var model = t.model;
   if (model.getLanguageId() !== "markdown") {
     var edits = [];
     for (var n = 1; n <= model.getLineCount(); n++) {
       var line = model.getLineContent(n);
-      if (!/[ \t]$/.test(line) || gaBase[line]) continue;
+      if (!/[ \t]$/.test(line) || t.base[line]) continue;
       var keep = line.replace(/[ \t]+$/, "").length;
       edits.push({ range: new monaco.Range(n, keep + 1, n, line.length + 1), text: "" });
     }
     if (edits.length) {
-      ed.pushUndoStop();
-      ed.executeEdits("goblin-trim", edits);
-      ed.pushUndoStop();
+      model.pushStackElement();
+      if (t === T && gaCode()) gaCode().executeEdits("goblin-trim", edits);
+      else model.pushEditOperations([], edits, function () { return null; });
+      model.pushStackElement();
     }
   }
-  return model.getValue();
+  var text = model.getValue();
+  t.saving = { id: model.getAlternativeVersionId(), text: text };
+  return text;
 }
 
-// what stands now is saved (after GA:save → QML saved it)
-function gaSaved() {
-  var ed = gaCode();
-  if (!ed) return;
-  gaSavedId = ed.getModel().getAlternativeVersionId();
-  gaSetBase(ed.getModel().getValue());
-  gaSetDirty(false);
+// the text gaSaveText gave is on disk now (what was typed since then is still unsaved)
+function gaSaved(key) {
+  var t = key ? TABS[key] : T;
+  if (!t || !t.saving) return;
+  t.savedId = t.saving.id;
+  gaSetBase(t, t.saving.text);
+  t.saving = null;
+  gaSetDirty(t, t.model.getAlternativeVersionId() !== t.savedId);
 }
 
 // the errors on the lines (luacheck, BugSack)
@@ -344,7 +411,7 @@ function gaLintSoon(ms) {
   gaLintTimer = setTimeout(function () { gaLintTimer = null; console.log("GA:lint"); }, ms || 0);
 }
 
-function gaLintData() { var ed = gaCode(); return ed ? { text: ed.getModel().getValue(), v: ed.getModel().getVersionId() } : null; }
+function gaLintData() { var ed = gaCode(); return ed && T ? { text: ed.getModel().getValue(), v: ed.getModel().getVersionId(), key: T.key } : null; }
 
 // list = [{line, col, endCol (0 = end of line), severity, code, message, source}]; answers to an older text are dropped
 function gaMarks(list, version) {
@@ -363,6 +430,7 @@ function gaMarks(list, version) {
              message: p.message, source: p.source, code: p.code || undefined };
   });
   monaco.editor.setModelMarkers(model, "goblin", marks);
+  if (T) T.counts = errors + ":" + warnings;
   console.log("GA:marks:" + errors + ":" + warnings);
 }
 

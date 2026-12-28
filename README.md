@@ -35,6 +35,8 @@
 **Code yourself**
 - Built-in editor (Monaco, the editor from VS Code) with WoW API completion, hover and Ctrl+click to your own functions.
 - Errors on the lines as you type: bundled luacheck plus calls to API functions that no longer exist in the game.
+- Several files open in tabs, each with its unsaved text, undo and cursor. Go to a file with Ctrl+P, to a function with Ctrl+Shift+O (in the file) or Ctrl+T (in the whole addon).
+- *Where is it used?* (Shift+F12) and *Rename* (F2) read the Lua code, not just the text: a local stays in its scope, `ns.Foo` is followed between files, and you see every change before it is made. What cannot be told for certain is listed, never guessed.
 - The Files tab shows what the toc and XML load, what is missing and what is never loaded. Search and replace across all files, or open in your favourite editor.
 
 **The WoW API, built in**

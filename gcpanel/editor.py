@@ -124,7 +124,8 @@ def _custom_cmd(path):
 
 
 LANGS = {".lua": "lua", ".xml": "xml", ".toc": "toc", ".md": "markdown", ".yml": "yaml", ".yaml": "yaml",
-         ".py": "python", ".sh": "shell", ".luacheckrc": "lua", ".pkgmeta": "yaml", ".ini": "ini"}
+         ".py": "python", ".sh": "shell", ".luacheckrc": "lua", ".pkgmeta": "yaml", ".ini": "ini",
+         ".json": "gjson"}   # gjson: the page's own colours (Monaco's json needs a worker that is not included)
 
 
 def lang_of(rel):
@@ -426,7 +427,7 @@ def ai_prompt(rel, d):
     problems, question}. The code comes along (the AI reads the file on disk – the editor has saved first)."""
     a, b = int(d.get("from") or 1), int(d.get("to") or d.get("from") or 1)
     where = tr("{file}, line {a}", file=rel, a=a) if a == b else tr("{file}, lines {a}–{b}", file=rel, a=a, b=b)
-    fence = "```" + (lang_of(rel) if lang_of(rel) != "plaintext" else "")
+    fence = "```" + ({"plaintext": "", "gjson": "json"}.get(lang_of(rel), lang_of(rel)))
     code = f"{where}:\n{fence}\n{(d.get('code') or '')[:6000]}\n```"
     problems = "\n".join("- " + p for p in (d.get("problems") or [])[:10])
     kind = d.get("kind")

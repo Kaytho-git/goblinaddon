@@ -42,7 +42,17 @@ Item {
     property int searchSeq: 0
     property var found: null          // search.find, or null
     property string optHint: ""       // what the button under the mouse does (Aa, ab, .*, ⇄) – in the line under the field
-    readonly property bool searching: searchField.text !== ""
+    // where a name is used (Shift+F12 in the editor): the same list, from luarefs.uses – first the certain ones, then "maybe"
+    property string usesOf: ""
+    readonly property bool searching: searchField.text !== "" || usesOf !== ""
+    function showUses(word, path, text, line, col) {
+        searchField.text = "";
+        found = null;
+        showReplace = false;
+        usesOf = word || "?";
+        searchSeq = backend.findUses(name, path, text, line, col);
+    }
+    function closeUses() { usesOf = ""; found = null; }
     readonly property var hitRows: buildHits(found)
     function nFiles(n) {      // "1 fil" / "3 filer"
         return n === 1 ? qsTr("1 file") : qsTr("%1 files").arg(n);
@@ -55,6 +65,9 @@ Item {
         searchAgain();
     }
     function searchAgain() {
+        if (usesOf && !searchField.text)
+            return;
+        usesOf = "";
         if (!searchField.text) {
             found = null;
             return;
@@ -65,10 +78,17 @@ Item {
         const out = [];
         if (!d)
             return out;
-        for (const f of d.files) {
-            out.push({ kind: "file", file: f.file, n: f.hits.length });
-            for (const h of f.hits)
-                out.push({ kind: "hit", file: f.file, line: h.line, col: h.col, text: h.text, spans: h.spans });
+        const add = files => {
+            for (const f of files) {
+                out.push({ kind: "file", file: f.file, n: f.hits.length });
+                for (const h of f.hits)
+                    out.push({ kind: "hit", file: f.file, line: h.line, col: h.col, text: h.text, spans: h.spans });
+            }
+        };
+        add(d.files);
+        if (d.maybe && d.maybe.length) {
+            out.push({ kind: "head", text: qsTr("Maybe – same name, but it cannot be told from the code") });
+            add(d.maybe);
         }
         return out;
     }
@@ -101,6 +121,7 @@ Item {
             found = null;
             showReplace = false;
             replaceField.text = "";
+            usesOf = "";
         }
         loadedFor = name;
         backend.fileList(name);
@@ -164,6 +185,11 @@ Item {
     Connections {
         target: backend
         function onFilesReady(n, json) { if (n === fl.name) fl.info = JSON.parse(json); }
+        function onUsesReady(n, seq, json) {
+            if (n !== fl.name || seq !== fl.searchSeq || !fl.usesOf) return;
+            fl.found = JSON.parse(json);
+            if (fl.found.name) fl.usesOf = fl.found.name;
+        }
         function onSearchReady(n, seq, json) { if (n === fl.name && seq === fl.searchSeq && fl.searching) fl.found = JSON.parse(json); }
     }
     onNameChanged: if (visible) load(false)
@@ -230,7 +256,7 @@ Item {
             field.anchors.rightMargin: opts.width + 10   // the text (and the placeholder) ends before Aa ab .* ⇄
             onEdited: searchTimer.restart()
             onAccepted: fl.searchAgain()
-            Keys.onEscapePressed: { text = ""; fl.found = null; }
+            Keys.onEscapePressed: { text = ""; fl.closeUses(); }
             Keys.onDownPressed: hits.forceActiveFocus()
             // Aa ab .* ⇄ at the right of the field
             Row {
@@ -301,11 +327,12 @@ Item {
     Text {
         id: hitSum
         visible: fl.searching || fl.optHint !== ""
-        anchors { top: searchBox.bottom; topMargin: 8; left: parent.left; right: parent.right; rightMargin: 6 }
+        anchors { top: searchBox.bottom; topMargin: 8; left: parent.left; right: usesX.visible ? usesX.left : parent.right; rightMargin: 6 }
         elide: Text.ElideRight
         text: fl.optHint ? fl.optHint
               : !fl.found ? qsTr("Searching …")
               : fl.found.error ? fl.found.error
+              : fl.usesOf ? (fl.found.total === 1 ? qsTr("%1 is used in 1 place").arg(fl.usesOf) : qsTr("%1 is used in %2 places").arg(fl.usesOf).arg(fl.found.total))
               : fl.found.total === 0 ? qsTr("Nothing found.")
               : fl.found.more ? qsTr("The first %1 matches in %2 files").arg(fl.found.total).arg(fl.found.files.length)
               : fl.found.total === 1 ? qsTr("1 match")
@@ -314,6 +341,16 @@ Item {
         color: fl.optHint ? "#9AA6B8" : fl.found && fl.found.error ? accent.errorBright : "#6B778A"
         font.family: "IBM Plex Sans"
         font.pixelSize: G.Type.meta + 1
+    }
+    Text {   // closes "where is it used": back to the files
+        id: usesX
+        visible: fl.usesOf !== ""
+        anchors { right: parent.right; rightMargin: 8; verticalCenter: hitSum.verticalCenter }
+        text: "×"
+        color: usesArea.containsMouse ? "#FFFFFF" : "#7D899C"
+        font.family: "IBM Plex Sans"
+        font.pixelSize: G.Type.small + 2
+        MouseArea { id: usesArea; anchors { fill: parent; margins: -6 } hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: fl.closeUses() }
     }
     ListView {
         id: hits
@@ -325,6 +362,7 @@ Item {
         keyNavigationEnabled: true
         G.FastWheel { flick: hits }
         Keys.onReturnPressed: if (currentIndex >= 0 && fl.hitRows[currentIndex].kind === "hit") fl.openAt(fl.hitRows[currentIndex].file, fl.hitRows[currentIndex].line)
+        Keys.onEscapePressed: fl.closeUses()
         Keys.onUpPressed: { if (currentIndex <= 0) searchField.field.forceActiveFocus(); else decrementCurrentIndex(); }
         delegate: Item {
             id: hrow
@@ -332,7 +370,17 @@ Item {
             required property int index
             readonly property var r: modelData
             width: hits.width - 12
-            height: r.kind === "file" ? (index === 0 ? 24 : 34) : 22
+            height: r.kind === "head" ? headT.implicitHeight + 24 : r.kind === "file" ? (index === 0 ? 24 : 34) : 22
+            Text {
+                id: headT
+                visible: hrow.r.kind === "head"
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
+                wrapMode: Text.WordWrap
+                text: hrow.r.kind === "head" ? hrow.r.text : ""
+                color: S.color("warn", accent)
+                font.family: "IBM Plex Sans"
+                font.pixelSize: G.Type.meta + 1
+            }
             Rectangle {
                 visible: hrow.r.kind === "hit" && (hitArea.containsMouse || (hits.activeFocus && hits.currentIndex === hrow.index))
                 anchors { fill: parent; leftMargin: -6; rightMargin: -6 }

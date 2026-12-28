@@ -23,6 +23,7 @@ Window {
 
     // ── state ──
     readonly property var addons: JSON.parse(backend.addons)
+    onAddonsChanged: if (addons.length) addonPage.forget(addons.map(a => a.name))   // removed ones: their open files too
     readonly property var busy: JSON.parse(backend.busy)
     readonly property var chats: JSON.parse(backend.chats)
     readonly property var running: JSON.parse(backend.running)
@@ -85,6 +86,8 @@ Window {
             planPop.show("newfile", n, what.slice(8));   // the folder the new file is suggested in
         else if (typeof what === "string" && what.indexOf("replace:") === 0)
             planPop.show("replace", n, what.slice(8));   // json {query, replace, case, regex, word} (FileList)
+        else if (typeof what === "string" && what.indexOf("rename:") === 0)
+            planPop.show("rename", n, what.slice(7));   // json {file, line, col, to} (F2 in the editor)
         else if (typeof what === "string" && what.indexOf("file:") === 0) {
             addonPage.tab = "files";
             addonPage.openFile(what.slice(5));

@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from . import adopt, ai, aiskills, paste, selfupdate, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, livechanges, look, newaddon, norelease, patchreport, popdata, proc, pull, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, usage, wowapi, wowcheck
+from . import adopt, ai, aiskills, paste, selfupdate, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, livechanges, look, luarefs, newaddon, norelease, patchreport, popdata, proc, pull, quickopen, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, usage, wowapi, wowcheck
 
 
 def dot(st):
@@ -69,6 +69,8 @@ class Backend(QObject):
     fileSaved = Signal(str, str, str)  # addon, file, json (editor.save)
     problemsReady = Signal(str, str, int, str)  # addon, file, the text's version in the editor, json (editor.lint + bug_marks)
     searchReady = Signal(str, int, str)   # addon, search number, json (search.find)
+    usesReady = Signal(str, int, str)     # addon, search number, json (luarefs.uses: where a name is used)
+    quickReady = Signal(str, int, str)    # addon, number, json {files, symbols} (quickopen.items)
     symbolsReady = Signal(str, str, str)  # addon, file, json (symbols.table: the addon's own functions for the editor)
     patchLineChanged = Signal()
     addonAdded = Signal(str)
@@ -186,6 +188,7 @@ class Backend(QObject):
         self._wowapi_error = ""
         self._api_json = None
         self._search_seq = 0
+        self._quick_seq = 0
         self._last_syms = {}     # (addon, file) → latest symbols.table sent to the editor
         self._wowapiDone.connect(self._on_wowapi)
         self._wowapi_timer = QTimer(self)
@@ -1287,7 +1290,7 @@ class Backend(QObject):
 
     @Slot(str, str, str, result=int)
     def makePlan(self, kind, name, params):
-        """kind = push | pull | release | newaddon | removeaddon | helper | helperremove | rollback | dropunreleased | curseforge | tocadd | tocremove | newfile | replace. Answer via planReady(token, json)."""
+        """kind = push | pull | release | newaddon | removeaddon | helper | helperremove | rollback | dropunreleased | curseforge | tocadd | tocremove | newfile | replace | rename. Answer via planReady(token, json)."""
         self._token += 1
         token = self._token
         self._plan = None
@@ -1318,6 +1321,10 @@ class Backend(QObject):
                 elif kind == "replace":
                     plan = search.replace_plan(addon, p.get("query", ""), p.get("replace", ""), bool(p.get("case")),
                                                bool(p.get("regex")), bool(p.get("word")))
+                    a = addon
+                elif kind == "rename":   # F2 in the editor
+                    plan = luarefs.rename_plan(addon, p.get("file", ""), int(p.get("line") or 1), int(p.get("col") or 1),
+                                               p.get("to", ""))
                     a = addon
                 elif kind == "tocremove":
                     plan = tocedit.remove_plan(addon, p.get("file", ""))
@@ -1633,6 +1640,42 @@ class Backend(QObject):
                 d = {"files": [], "total": 0, "more": False, "error": str(e)}
             if seq == self._search_seq:
                 self.searchReady.emit(name, seq, json.dumps(d, ensure_ascii=False))
+        self._thread(work)
+        return seq
+
+    @Slot(str, str, str, int, int, result=int)
+    def findUses(self, name, rel, text, line, col):
+        """Where the name at line/col is used (luarefs.uses, in a thread) → usesReady(addon, number, json). text = the file as it
+        stands in the editor. Shares the number with searchFiles: a new search drops the older answer."""
+        self._search_seq += 1
+        seq = self._search_seq
+        a = self._addon(name)
+
+        def work():
+            try:
+                d = luarefs.uses(a, rel, text, line, col) if a else {"error": "no addon"}
+            except Exception as e:  # noqa: BLE001
+                d = {"error": str(e)[:300]}
+            if seq == self._search_seq:
+                self.usesReady.emit(name, seq, json.dumps({"files": [], "maybe": [], "total": 0, "maybeTotal": 0, "name": "", **d},
+                                                          ensure_ascii=False))
+        self._thread(work)
+        return seq
+
+    @Slot(str, str, str, result=int)
+    def quickItems(self, name, rel, text):
+        """Go to file/function (QuickOpen.qml): the addon's files and functions (quickopen.items, in a thread) → quickReady.
+        rel/text = the file in the editor as it stands ("" = none)."""
+        self._quick_seq += 1
+        seq = self._quick_seq
+        a = self._addon(name)
+
+        def work():
+            try:
+                d = quickopen.items(a, rel, text) if a else {"files": [], "symbols": []}
+            except Exception:  # noqa: BLE001
+                d = {"files": [], "symbols": []}
+            self.quickReady.emit(name, seq, json.dumps(d, ensure_ascii=False, separators=(",", ":")))
         self._thread(work)
         return seq
 

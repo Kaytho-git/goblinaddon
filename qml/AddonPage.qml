@@ -26,7 +26,7 @@ Item {
     readonly property bool changesOpen: !coding && tab === "chat" && backend.changesOpen
     readonly property bool changesOnly: changesOpen && body.width < 700
     property bool viewing: false     // the Files tab shows a file (FileView) instead of the list
-    readonly property bool unsaved: fileView.dirty   // something in the editor is not saved (Main asks on close)
+    readonly property bool unsaved: Object.keys(fileView.unsaved).length > 0   // something in the editor is not saved (Main asks on close)
     signal closeWindow()             // after Save/Throw away when the window was about to close
     signal action(string what)      // push | pull | release | history
     signal note(string text)
@@ -341,7 +341,7 @@ Item {
                 height: 40
                 spacing: 24
                 Repeater {
-                    readonly property string dot: page.unsaved && fileView.name === page.name ? " ●" : ""
+                    readonly property string dot: page.unsaved && fileView.dirtyIn(page.name).length ? " ●" : ""
                     model: page.coding
                            ? [["files", qsTr("Editor") + dot], ["commits", qsTr("Commits")], ["diff", qsTr("Changes")]]
                            : [["chat", qsTr("Chat")], ["files", qsTr("Files") + dot], ["commits", qsTr("Commits")], ["diff", qsTr("Changes")]]
@@ -738,7 +738,7 @@ Item {
             onNewFile: (dir) => page.action("newfile:" + dir)
             onOpenAt: (path, line) => page.openFile(path, line)
             onReplaceAll: (params) => {
-                if (fileView.dirty)
+                if (fileView.dirtyIn(page.name).length)
                     page.note(qsTr("Save the file in the editor first – the replacement changes the files on disk."));
                 else
                     page.action("replace:" + params);
@@ -754,7 +754,7 @@ Item {
             visible: page.tab === "files" && page.coding && !page.viewing
             anchors { top: tabs.bottom; topMargin: 24; left: fileList.right; leftMargin: 36; right: page.sideChat ? chatArea.left : parent.right; rightMargin: 16 }
             wrapMode: Text.WordWrap
-            text: qsTr("Pick a file on the left – or create one with + New file.")
+            text: qsTr("Pick a file on the left (or Ctrl+P) – or create one with + New file.")
             color: "#566173"
             font.family: "IBM Plex Sans"
             font.pixelSize: G.Type.small
@@ -768,7 +768,14 @@ Item {
             onBack: { page.viewing = false; fileList.forceActiveFocus(); }
             onNote: (t) => page.note(t)
             onCloseWindow: page.closeWindow()
-            onOpenOther: (n, p) => page.showFile(n, p)
+            onEmptied: { page.viewing = false; fileList.forceActiveFocus(); }
+            onShowUnsaved: (n, p) => page.showFile(n, p)
+            onKeyPressed: (what) => page.quick(what)
+            onUsesAsked: (word, text, line, col) => {
+                if (!page.coding) page.viewing = false;   // Create with AI: the list instead of the editor
+                fileList.showUses(word, fileView.path, text, line, col);
+            }
+            onRenameAsked: (params) => { fileList.closeUses(); page.action("rename:" + params); }
             onFindAll: (text) => page.searchAll(text)
             onAskedAi: { if (page.canSideChat) page.showSideChat(); else page.tab = "chat"; list.atEnd = true; }
         }
@@ -893,7 +900,7 @@ Item {
         }
     }
 
-    // a file from the list (or "file:" from Main): if something is unsaved in another file the editor asks first
+    // a file from the list (or "file:" from Main): a tab of its own in the editor
     // line = to that line (search hit), 0 = where you were
     function openFile(path, line) {
         if (fileView.name === page.name && fileView.path === path && fileView.info) {
@@ -902,26 +909,37 @@ Item {
                 fileView.goTo(path, line);
             return;
         }
-        if (fileView.dirty) {
-            const want = page.name;
-            page.goToEditor();
-            fileView.request("open", want, path, line || 0);
-            return;
-        }
         fileView.nextLine = line || 0;
+        fileView.wantFocus = !!line;
         page.showFile(page.name, path);
     }
     Shortcut {   // outside the editor (in the editor Monaco sends the selection along, GA:findall)
         sequence: "Ctrl+Shift+F"
-        enabled: page.visible && !fileView.activeFocus
+        enabled: page.visible && !fileView.editorFocus
         onActivated: page.searchAll("")
+    }
+    // the editor's keys when the cursor is not in the code (there the page sends them: "GA:key:…")
+    Shortcut { sequence: "Ctrl+P"; enabled: page.visible && !fileView.editorFocus && page.name; onActivated: page.quick("quick") }
+    Shortcut { sequence: "Ctrl+T"; enabled: page.visible && !fileView.editorFocus && page.name; onActivated: page.quick("all") }
+    Shortcut { sequence: "Ctrl+Shift+O"; enabled: fileView.visible && !fileView.editorFocus; onActivated: page.quick("symbols") }
+    Shortcut { sequence: "Ctrl+W"; enabled: fileView.visible && !fileView.editorFocus; onActivated: fileView.act("close") }
+    Shortcut { sequences: ["Ctrl+Tab", "Ctrl+PgDown"]; enabled: fileView.visible && !fileView.editorFocus; onActivated: fileView.act("next") }
+    Shortcut { sequences: ["Ctrl+Shift+Tab", "Ctrl+PgUp"]; enabled: fileView.visible && !fileView.editorFocus; onActivated: fileView.act("prev") }
+    QuickOpen {
+        id: quickOpen
+        recent: fileView.here.slice().sort((a, b) => b.used - a.used).map(t => t.path)
+        onOpenAt: (path, line) => { page.openFile(path, line); if (!line) fileView.focusCode(); }
+        onClosed: if (fileView.visible) fileView.focusCode()
+    }
+    function quick(what) {
+        const mine = fileView.visible && fileView.name === page.name;
+        if (mine) fileView.getText(text => quickOpen.show(what, page.name, fileView.path, text || ""));
+        else quickOpen.show(what, page.name, "", "");
     }
     // Ctrl+Shift+F: search all files (the file list shows: in Create with AI the editor is swapped for the list)
     function searchAll(text) {
         page.tab = "files";
-        if (!page.coding && fileView.dirty)
-            page.goToEditor();
-        else if (!page.coding)
+        if (!page.coding)
             page.viewing = false;
         fileList.search(text || "");
     }
@@ -940,9 +958,10 @@ Item {
         page.tab = "files";
         page.viewing = true;
     }
+    function forget(names) { fileView.forget(names); }
     function askClose() {
-        page.goToEditor();
-        fileView.request("close");
+        if (fileView.dirty) page.goToEditor();
+        fileView.askClose();
     }
     function send() {
         if (page.running || (field.text.trim() === "" && !page.attachments.length))
@@ -996,7 +1015,10 @@ Item {
     onNameChanged: {
         logAll = false;
         attachments = [];
-        viewing = fileView.dirty && fileView.name === name;   // unsaved stays until you come back
+        quickOpen.visible = false;
+        const last = fileView.latest(name);   // the files stay open until you come back
+        if (last) fileView.open(name, last.path, true);
+        viewing = !!last && (coding || fileView.dirty);
         list.atEnd = true;
         Qt.callLater(list.positionViewAtEnd);
         commitList.positionViewAtBeginning();

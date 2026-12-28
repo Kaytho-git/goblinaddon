@@ -41,6 +41,7 @@ Pop {
          : kind === "tocadd" ? qsTr("Add to the toc") : kind === "tocremove" ? qsTr("Remove from the toc")
          : kind === "newfile" ? qsTr("New file in %1").arg(name)
          : kind === "replace" ? qsTr("Replace in %1").arg(name)
+         : kind === "rename" ? qsTr("Rename in %1").arg(name)
          : kind === "removeaddon" ? qsTr("Remove %1").arg(name)
          : kind === "rollback" ? qsTr("Back to version %1").arg(file)
          : kind === "dropunreleased" ? qsTr("Remove the unreleased commits in %1").arg(name)
@@ -56,6 +57,7 @@ Pop {
        : kind === "tocremove" ? qsTr("The toc lists %1, but the file does not exist – the game reports an error for it.").arg(file)
        : kind === "newfile" ? qsTr("The path in the addon's folder. You see what is done before anything is created; the file then opens in the editor.")
        : kind === "replace" ? qsTr("Every match in the addon's files is replaced. Read the changes below before you replace.")
+       : kind === "rename" ? qsTr("The same name in other places is only changed where it is the same thing. Read the changes below first.")
        : kind === "removeaddon" ? qsTr("%1 is taken out of GoblinAddon's list. Its repo on GitHub is never touched.").arg(name)
        : kind === "zip" ? qsTr("The addon as players get it, in a zip you can upload or share. The addon's files are not changed.")
        : kind === "adopt" ? qsTr("A folder in AddOns that is not in the list. GoblinAddon reads the addon and fills in the rest – its files are never changed.")
@@ -119,7 +121,7 @@ Pop {
                 statusText = info.note;
             if (info.suggest && backend.aiConnected)
                 suggest();
-        } else if (k === "tocadd" || k === "tocremove" || k === "replace" || k === "rollback" || k === "dropunreleased" || k === "pull" || k === "zip" || k === "helper" || k === "helperremove") {
+        } else if (k === "tocadd" || k === "tocremove" || k === "replace" || k === "rename" || k === "rollback" || k === "dropunreleased" || k === "pull" || k === "zip" || k === "helper" || k === "helperremove") {
             makePlan();
         } else if (k === "adopt") {
             statusText = qsTr("Reading the AddOns folder …");
@@ -148,8 +150,8 @@ Pop {
             return { "file": file, "toc": tocInfo ? tocInfo.toc : "", "after": after };
         if (kind === "tocremove")
             return { "file": file };
-        if (kind === "replace")
-            return JSON.parse(file || "{}");   // the file list's search
+        if (kind === "replace" || kind === "rename")
+            return JSON.parse(file || "{}");   // the file list's search, or F2 in the editor
         if (kind === "removeaddon")
             return { "deleteFiles": delBox.checked };
         if (kind === "rollback")
@@ -887,6 +889,7 @@ Pop {
                 : pp.kind === "tocadd" ? qsTr("Add to the toc") : pp.kind === "tocremove" ? qsTr("Remove from the toc")
                 : pp.kind === "newfile" ? qsTr("Create the file")
                 : pp.kind === "replace" ? qsTr("Replace")
+                : pp.kind === "rename" ? qsTr("Rename")
                 : pp.kind === "rollback" ? qsTr("Go back to this version")
                 : pp.kind === "dropunreleased" ? qsTr("Remove the commits")
                 : pp.kind === "pull" ? qsTr("Pull")
