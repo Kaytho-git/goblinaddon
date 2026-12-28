@@ -51,6 +51,14 @@ def commit_bodies_since(addon, ref):
     return out(addon, "log", "--format=- %s%n%b", rng) or ""
 
 
+def diff_since(addon, ref, skip=(), limit=40000):
+    """The code changes since ref, also those not committed yet (for the changelog draft)."""
+    if not ref:
+        return ""
+    return (out(addon, "diff", "--no-color", "--no-ext-diff", "-U1", ref, "--", ".", *[f":(exclude){f}" for f in skip])
+            or "")[:limit]
+
+
 def upstream(addon):
     return f"origin/{addon.branch}"
 

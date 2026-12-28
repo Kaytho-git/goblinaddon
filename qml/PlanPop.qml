@@ -111,7 +111,9 @@ Pop {
                 makePlan();
         } else if (k === "release") {
             draft.text = info.draft;
-            if (info.files.length === 0 || info.draft !== "")
+            if (info.bump.current)   // already bumped but not tagged: that version, as it is
+                part = "current";
+            if (info.files.length === 0 || info.draft !== "" || (info.bump.current && !info.suggest))
                 makePlan();
             if (info.note)
                 statusText = info.note;
@@ -342,13 +344,13 @@ Pop {
                 spacing: 8
                 Label { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Bump:"); rightPadding: 6 }
                 Repeater {
-                    model: ["patch", "minor", "major"]
+                    model: (pp.info.bump && pp.info.bump.current ? ["current"] : []).concat(["patch", "minor", "major"])
                     Btn {
                         required property string modelData
                         implicitHeight: 34
                         soft: true
                         selected: pp.part === modelData
-                        text: modelData + (pp.info.bump ? "  " + pp.info.bump[modelData] : "")
+                        text: (modelData === "current" ? qsTr("as it is") : modelData) + (pp.info.bump ? "  " + pp.info.bump[modelData] : "")
                         onClicked: { pp.part = modelData; pp.stale(); }
                     }
                 }

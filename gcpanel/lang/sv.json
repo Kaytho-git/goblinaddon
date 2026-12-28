@@ -816,5 +816,10 @@
  "Both sides have commits: they are joined with a merge commit. Push afterwards to get yours to GitHub.": "Båda sidor har commits: de slås ihop med en merge-commit. Tryck Push efteråt så kommer dina till GitHub.",
  "Join the commits from GitHub with yours": "Slå ihop commitsen från GitHub med dina",
  "Take down the commits from GitHub": "Ta ner commitsen från GitHub",
- "You and GitHub have both changed {files}. Undo your changes first.": "Både du och GitHub har ändrat {files}. Ångra dina ändringar först."
+ "You and GitHub have both changed {files}. Undo your changes first.": "Både du och GitHub har ändrat {files}. Ångra dina ändringar först.",
+ "as it is": "som den är",
+ "Version {new} is already set, tag {tag}": "Versionen {new} är redan satt, tagg {tag}",
+ "{file} already has the text for {version}:": "{file} har redan texten för {version}:",
+ "The text in the box is not used in the files that already have {version} – change it there instead.": "Texten i rutan används inte i filerna som redan har {version} – ändra den där i stället.",
+ "The text for {version} is already in the changelog.": "Texten för {version} står redan i changelogen."
 }

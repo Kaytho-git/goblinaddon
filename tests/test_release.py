@@ -114,3 +114,48 @@ def test_python_step_error_stops_plan(tmp_path):
         release.execute(p, a)
     assert "✗ Broken step" in str(e.value) and "disk full" in str(e.value)
     assert "Never run" not in str(e.value)
+
+
+def test_already_bumped(released_addon):
+    """The version was bumped (with its text) but never tagged: released as it is, not bumped once more."""
+    a = released_addon
+    assert release.waiting_version(a) is None
+    write(a.path("Rel.toc"), "## Interface: 110207\n## Version: 1.1.0\n\nRel.lua\n")
+    write(a.path("CHANGELOG.md"), "## 1.1.0\n\n- Search by slot\n\n## 1.0.0\n\n- First\n")
+    git(a.workdir, "commit", "-qam", "Commit for tag")
+    assert release.waiting_version(a) == "1.1.0"
+    p = release.release_plan(a, "current", [])
+    assert p.ok and not p.files and not p.warnings
+    assert "Search by slot" in release.describe(p, a)
+    release.execute(p, a)
+    assert git(a.workdir, "ls-remote", "--tags", "origin", "v1.1.0")
+    assert release.waiting_version(a) is None
+
+
+def test_already_bumped_without_text(released_addon):
+    a = released_addon
+    write(a.path("Rel.toc"), "## Interface: 110207\n## Version: 1.1.0\n\nRel.lua\n")
+    p = release.release_plan(a, "current", [("added", "Thing")])
+    assert p.ok and p.files["CHANGELOG.md"][1].startswith("## 1.1.0\n\n- Thing\n")
+    assert p.commit_files == ["Rel.toc"]
+
+
+def test_draft_sees_uncommitted(released_addon):
+    from gcpanel import gitinfo
+    a = released_addon
+    with open(a.path("Rel.lua"), "a") as f:
+        f.write("-- not committed\n")
+    write(a.path("CHANGELOG.md"), "## 1.0.0\n\n- Old text\n")
+    d = gitinfo.diff_since(a, "v1.0.0", ["CHANGELOG.md"])
+    assert "-- v2" in d and "-- not committed" in d and "Old text" not in d
+
+
+def test_ai_in_create_mode(monkeypatch):
+    """Without AI is a choice in Code yourself only: Create with AI still gets the changelog draft."""
+    from types import SimpleNamespace
+    from gcpanel import ai, backend
+    monkeypatch.setattr(ai, "load", lambda: {"provider": "claude", "connected": False})
+    monkeypatch.setattr(ai.shutil, "which", lambda x: "/usr/bin/" + x)
+    get = backend.Backend.aiConnected.fget
+    assert get(SimpleNamespace(workMode="ai")) is True
+    assert get(SimpleNamespace(workMode="code")) is False

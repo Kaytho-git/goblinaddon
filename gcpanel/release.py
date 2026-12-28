@@ -46,6 +46,30 @@ def _git(addon, *args):
 
 
 # ------------------------------------------------------------------ release
+def waiting_version(addon):
+    """The version in the toc when it is newer than the last tag and not tagged itself (bumped by hand or by the AI),
+    otherwise None. It is released as it is: another bump would leave its changelog text behind."""
+    last = gitinfo.last_tag(addon)
+    if not addon.version_in_toc or not last:
+        return None
+    v = gitinfo.current_version(addon)
+
+    def nums(s):
+        return ([int(x) for x in re.findall(r"\d+", s or "")] + [0, 0, 0])[:3]
+    if nums(v) <= nums(gitinfo.strip_prefix(addon, last)) or gitinfo.tag_exists(addon, f"{addon.tag_prefix or ''}{v}"):
+        return None
+    return v
+
+
+def has_entry(addon, cl, version):
+    """The changelog's newest entry is this version."""
+    try:
+        head = changelog.latest_entry_example(cl["style"], toc.read(addon.path(cl["file"]))).splitlines()[:3]
+    except OSError:
+        return False
+    return any(re.search(rf"(?<![\d.]){re.escape(version)}(?![\d.])", x) for x in head)
+
+
 def release_plan(addon, part, entries, date=None):
     date = date or datetime.date.today().isoformat()
     p = Plan(tr("Release {name} to CurseForge", name=addon.name))
@@ -53,9 +77,12 @@ def release_plan(addon, part, entries, date=None):
         p.blockers.append(tr("The addon has no release workflow – push only."))
         return p
     old = gitinfo.current_version(addon)
-    new = bump(old, part)
+    new = old if part == "current" else bump(old, part)   # current: already bumped (waiting_version)
     tag = f"{addon.tag_prefix or ''}{new}"
-    p.notes.append(tr("Version {old} → {new}, tag {tag}", old=old, new=new, tag=tag))
+    if part == "current":
+        p.notes.append(tr("Version {new} is already set, tag {tag}", new=new, tag=tag))
+    else:
+        p.notes.append(tr("Version {old} → {new}, tag {tag}", old=old, new=new, tag=tag))
 
     if gitinfo.current_branch(addon) != addon.branch:
         p.blockers.append(tr("Not on {branch}.", branch=addon.branch))
@@ -96,10 +123,17 @@ def release_plan(addon, part, entries, date=None):
                 raise ValueError(tr("cannot find the version ({pattern})", pattern=rx.pattern))
             return s[:m.start(1)] + new + s[m.end(1):]
         change(vf["file"], repl)
+    written = [cl for cl in addon.changelogs if part == "current" and has_entry(addon, cl, new)]
+    if written:   # shown as it stands (indented: "- " at the start of a line is coloured as a removed line)
+        text = changelog.latest_entry_example(written[0]["style"], toc.read(addon.path(written[0]["file"])), 4000)
+        p.notes.append(tr("{file} already has the text for {version}:", file=", ".join(c["file"] for c in written), version=new)
+                       + "\n" + "\n".join("    " + x for x in text.splitlines() if x.strip("- ")))
+    if entries and written:
+        p.warnings.append(tr("The text in the box is not used in the files that already have {version} – change it there instead.", version=new))
     if entries:
-        for cl in addon.changelogs:
+        for cl in [c for c in addon.changelogs if c not in written]:
             change(cl["file"], lambda s, st=cl["style"]: changelog.apply(st, s, new, date, entries))
-    elif addon.changelogs:
+    elif len(written) < len(addon.changelogs):
         p.warnings.append(tr("No changelog text – the changelog files are left untouched."))
     body = ""
     if entries and not addon.changelogs:   # no changelog file: the text goes into the commit message, which the

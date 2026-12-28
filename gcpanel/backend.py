@@ -1438,7 +1438,13 @@ class Backend(QObject):
         old = gitinfo.current_version(a)
         info = {"old": old, "bump": {k: release.bump(old, k) for k in ("patch", "minor", "major")},
                 "files": [c["file"] for c in a.changelogs], "draft": "", "note": "", "suggest": False}
-        if a.changelogs:
+        st = self._status.get(name, {})
+        changed = bool(st.get("sinceTag") or st.get("tracked"))
+        if release.waiting_version(a):   # already bumped but never tagged (e.g. by the AI in the chat): release that one
+            info["bump"] = {"current": old, **info["bump"]}
+        if "current" in info["bump"] and a.changelogs and all(release.has_entry(a, c, old) for c in a.changelogs):
+            info["note"] = i18n.t("The text for {version} is already in the changelog.", version=old)
+        elif a.changelogs:
             first = a.changelogs[0]
             items = []
             if first["style"] == "txt-underline-unreleased":
@@ -1447,10 +1453,9 @@ class Backend(QObject):
                 info["draft"] = changelog.format_draft(items)
                 info["note"] = i18n.t("The text is taken from Unreleased.")
             else:
-                st = self._status.get(name, {})
-                info["suggest"] = bool(st.get("sinceTag"))
+                info["suggest"] = changed
         else:   # no changelog file: the text goes into the release commit (release_plan), same AI draft
-            info["suggest"] = bool(self._status.get(name, {}).get("sinceTag"))
+            info["suggest"] = changed
         if os.environ.get("GOBLINADDON_SHOT"):   # test shot: runs nothing (no AI draft)
             info["suggest"] = False
         return json.dumps(info, ensure_ascii=False)
@@ -1463,6 +1468,7 @@ class Backend(QObject):
             try:
                 tag = gitinfo.last_tag(a)
                 commits = gitinfo.commit_bodies_since(a, tag)
+                diff = gitinfo.diff_since(a, tag, [c["file"] for c in a.changelogs])
                 example = ""
                 if a.changelogs:
                     cl = a.changelogs[0]
@@ -1471,12 +1477,13 @@ class Backend(QObject):
                          if example else "Same language as the commits. ")
                 prompt = (
                     f"Write the changelog entries for the next version of the WoW addon {a.name}, from the commits "
-                    f"since {tag or 'the start'}. Write for players: what is noticeable in the game, no internal "
+                    f"and the code changes since {tag or 'the start'}. Write for players: what is noticeable in the game, no internal "
                     f"details, no Co-Authored-By. {style}Merge what "
                     "belongs together; at most 6 entries.\n\nAnswer ONLY with the lines, one per entry, in the form\n"
                     "fixed: <text>\nadded: <text>\nchanged: <text>\n\n"
                     + (f"Previous entry (style sample):\n{example}\n\n" if example else "")
-                    + f"The commits:\n{commits[:12000]}"
+                    + f"The commits:\n{commits[:12000]}\n"
+                    + (f"\nThe code changes (also those not committed yet; the commit messages may leave things out):\n{diff}" if diff else "")
                 )
                 text = changelog.format_draft(changelog.parse_draft(claude_run.ask_once(prompt, a.workdir)))
                 self.suggestDone.emit(name, text, "")
@@ -1641,8 +1648,9 @@ class Backend(QObject):
 
     @Property(bool, notify=workModeChanged)
     def aiConnected(self):
-        """AI connected (ai.connected): in Code yourself the chat shows beside the editor, otherwise no chat."""
-        return ai.connected()
+        """AI to use: in Code yourself the user's choice With/Without AI (ai.connected). Create with AI has no such
+        button, so the choice does not apply there (it hid the changelog draft in Release without a word)."""
+        return ai.connected() if self.workMode == "code" else ai.installed()
 
     @Slot(bool)
     def setAiConnected(self, on):

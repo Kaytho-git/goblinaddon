@@ -190,8 +190,12 @@ def load():
 def connected():
     """AI connected: the user's choice (default on) and the provider's program exists on the computer. Off = no chat in
     Code yourself (and no AI options in the editor's right-click)."""
-    d = load()
-    return d.get("connected", True) is not False and bool(shutil.which(PROVIDERS[d["provider"]]["cli"]))
+    return load().get("connected", True) is not False and installed()
+
+
+def installed():
+    """The chosen provider's program exists on the computer."""
+    return bool(shutil.which(PROVIDERS[load()["provider"]]["cli"]))
 
 
 def set_connected(on):
