@@ -26,6 +26,16 @@ Rectangle {
     property real now: Date.now()
     Timer { interval: 30000; running: true; repeat: true; onTriggered: menu.now = Date.now() }
 
+    // the addons being read, shown only when it takes a while: after every save and AI run one is reread in half a second,
+    // and a ring and "reading (1)" that come and go that fast look like a blink
+    property var slowBusy: []
+    onBusyChanged: {
+        if (!busy.length) { slowTimer.stop(); slowBusy = []; }
+        else if (slowBusy.length) slowBusy = busy;
+        else if (!slowTimer.running) slowTimer.start();
+    }
+    Timer { id: slowTimer; interval: 1200; onTriggered: menu.slowBusy = menu.busy }
+
     readonly property string query: search.text.trim().toLowerCase()
     readonly property var shown: addons.filter(a => query === "" || a.name.toLowerCase().indexOf(query) >= 0)
     readonly property var need: shown.filter(a => S.needs(a, interfaceNo))
@@ -246,7 +256,7 @@ Rectangle {
                 }
             }
             Text {
-                text: menu.busy.length ? " · " + qsTr("reading (%1)").arg(menu.busy.length) : menu.fetchedAt > 0 ? " · " + qsTr("fetched %1").arg(menu.ago(menu.fetchedAt)) : " · " + qsTr("not fetched")
+                text: menu.slowBusy.length ? " · " + qsTr("reading (%1)").arg(menu.slowBusy.length) : menu.fetchedAt > 0 ? " · " + qsTr("fetched %1").arg(menu.ago(menu.fetchedAt)) : " · " + qsTr("not fetched")
                 color: "#566173"
                 font.family: "IBM Plex Mono"
                 font.pixelSize: G.Type.meta
@@ -375,7 +385,7 @@ Rectangle {
             readonly property bool on: menu.current === a.name
             readonly property bool hot: arArea.containsMouse
             readonly property bool working: menu.running.indexOf(a.name) >= 0
-            readonly property bool reading: menu.busy.indexOf(a.name) >= 0
+            readonly property bool reading: menu.slowBusy.indexOf(a.name) >= 0
             readonly property var items: S.items(a, menu.interfaceNo)
             readonly property var act: menu.activity[a.name]
             readonly property var last: a.recent && a.recent.length ? a.recent[0] : null

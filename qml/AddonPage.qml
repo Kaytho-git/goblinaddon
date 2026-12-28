@@ -392,7 +392,7 @@ Item {
             clip: true
             ListView {
                 id: list
-                anchors { top: parent.top; left: parent.left; right: parent.right; bottom: attachRow.top; leftMargin: 18; rightMargin: 6; topMargin: 1 }
+                anchors { top: parent.top; left: parent.left; right: parent.right; bottom: workRow.top; leftMargin: 18; rightMargin: 6; topMargin: 1 }
                 rightMargin: 14
                 topMargin: 16
                 bottomMargin: 8
@@ -438,32 +438,35 @@ Item {
                     kind: modelData[0]
                     body: modelData[1]
                 }
-                footer: Item {
-                    width: list.width - list.rightMargin
-                    height: page.running ? 34 : 0
-                    visible: page.running
-                    Row {
-                        y: 12
-                        spacing: 10
-                        Rectangle {
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 7
-                            height: 7
-                            radius: 3.5
-                            color: accent.color
-                            SequentialAnimation on opacity {
-                                running: page.running
-                                loops: Animation.Infinite
-                                NumberAnimation { to: 0.2; duration: 550 }
-                                NumberAnimation { to: 1; duration: 550 }
-                            }
+            }
+            // "is working": its own place under the list. As the list's footer it was pushed out of view for one frame by every
+            // new line, and came back when the list had scrolled: it blinked
+            Item {
+                id: workRow
+                anchors { left: parent.left; right: parent.right; bottom: attachRow.top; leftMargin: 18 }
+                height: page.running ? 34 : 0
+                visible: page.running
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 10
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 7
+                        height: 7
+                        radius: 3.5
+                        color: accent.color
+                        SequentialAnimation on opacity {
+                            running: page.running
+                            loops: Animation.Infinite
+                            NumberAnimation { to: 0.2; duration: 550 }
+                            NumberAnimation { to: 1; duration: 550 }
                         }
-                        Text {
-                            text: qsTr("%1 is working …").arg(backend.aiName)
-                            color: accent.text
-                            font.family: "IBM Plex Sans"
-                            font.pixelSize: G.Type.small
-                        }
+                    }
+                    Text {
+                        text: qsTr("%1 is working …").arg(backend.aiName)
+                        color: accent.text
+                        font.family: "IBM Plex Sans"
+                        font.pixelSize: G.Type.small
                     }
                 }
             }
@@ -937,7 +940,14 @@ Item {
         target: backend
         function onRecentReady(n, h) { if (n === page.name) { diffView.html = h; diffView.toTop(); } }
     }
-    onChatChanged: Rows.grow(chatRows, chat)
+    onChatChanged: {
+        const stay = list.atEnd;
+        Rows.grow(chatRows, chat);
+        if (stay && chatArea.visible && list.count) {   // down in the same frame as the new line (follow() is one frame late: a jump)
+            list.forceLayout();
+            list.toEnd();
+        }
+    }
     onTabChanged: {
         if (coding && tab === "chat") {   // Code yourself has no chat tab of its own (with AI the chat is beside the editor)
             tab = "files";
