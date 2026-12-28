@@ -50,11 +50,10 @@ Item {
         width: parent.width
         readOnly: true
         selectByMouse: true
-        clip: msg.kind === "tool"
-        wrapMode: msg.kind === "tool" ? TextEdit.NoWrap : TextEdit.Wrap
+        wrapMode: TextEdit.Wrap
         textFormat: msg.kind === "claude" ? TextEdit.MarkdownText : TextEdit.PlainText
         text: !visible ? "" : msg.kind === "error" ? "✗ " + msg.body
-            : msg.kind === "tool" ? msg.body.split("\n")[0].slice(0, 150) : msg.body
+            : msg.kind === "tool" ? msg.body.split("\n")[0] : msg.body
         color: msg.kind === "claude" ? "#E6ECF5" : msg.kind === "error" ? accent.errorBright
              : msg.kind === "tool" ? "#6B778C" : "#8B98AD"
         selectionColor: accent.color

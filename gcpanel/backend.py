@@ -10,7 +10,7 @@ import time
 from PySide6.QtCore import Property, QObject, QTimer, QUrl, Signal, Slot
 from PySide6.QtGui import QDesktopServices, QGuiApplication
 
-from . import adopt, ai, aiskills, paste, selfupdate, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, look, newaddon, norelease, patchreport, popdata, proc, pull, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, usage, wowapi, wowcheck
+from . import adopt, ai, aiskills, paste, selfupdate, basedon, apicalls, apicheck, bugs, build, changelog, chatlog, claude_run, curseforge, dropunreleased, editor, gitinfo, helper, i18n, icons, importer, livechanges, look, newaddon, norelease, patchreport, popdata, proc, pull, registry, release, package, removeaddon, rollback, search, setup, symbols, toc, tocedit, tocfiles, update, usage, wowapi, wowcheck
 
 
 def dot(st):
@@ -59,6 +59,8 @@ class Backend(QObject):
     planDone = Signal(int, str)      # token, json {ok, html}
     suggestDone = Signal(str, str, str)   # addon, draft, error
     recentReady = Signal(str, str)   # addon, html
+    changesReady = Signal(str, str)     # addon, json [livechanges.files] or {error}
+    _changesDone = Signal(str, str)
     filesReady = Signal(str, str)    # addon, json (tocfiles.files)
     fileReady = Signal(str, str, str)   # addon, file, json (editor.read)
     editorChanged = Signal()
@@ -123,6 +125,8 @@ class Backend(QObject):
         self._open = set()      # addons whose current session has got its heading in the file
         self._started = set()   # addons that got a new Claude session during this program start
         self._runs = {}
+        self._changes = {}   # addon → asked for again while it is being read (readChanges)
+        self._changesDone.connect(self._on_changes)
         self._finished = {}
         self._chatAdd.connect(self.chatAdd)
         self._runDone.connect(self._on_run_done)
@@ -1502,6 +1506,32 @@ class Backend(QObject):
                                                                              self._accent_text())))
 
     @Slot(str)
+    def readChanges(self, name):
+        """The Changes panel beside the chat (livechanges.files) → changesReady. One reading at a time per addon; asked
+        for again meanwhile = one more afterwards, so the last answer is never older than the last question."""
+        a = self._addon(name)
+        if not a:
+            return
+        if name in self._changes:
+            self._changes[name] = True
+            return
+        self._changes[name] = False
+
+        def work():
+            try:
+                d = livechanges.files(a)
+            except Exception as e:  # noqa: BLE001
+                d = {"error": str(e)[:300]}
+            self._changesDone.emit(name, json.dumps(d, ensure_ascii=False))
+        self._thread(work)
+
+    def _on_changes(self, name, data):
+        again = self._changes.pop(name, False)
+        self.changesReady.emit(name, data)
+        if again:
+            self.readChanges(name)
+
+    @Slot(str)
     def fileList(self, name):
         """The Files tab: what the toc files load, missing and unloaded files (tocfiles.files) → filesReady."""
         a = self._addon(name)
@@ -1665,6 +1695,16 @@ class Backend(QObject):
     @Slot(bool)
     def setSideChatOpen(self, on):
         setup.save(sidechat=bool(on))
+        self.workModeChanged.emit()
+
+    @Property(bool, notify=workModeChanged)
+    def changesOpen(self):
+        """Create with AI: the Changes panel beside the chat expanded (setup.json "changes", default no)."""
+        return (setup.load() or {}).get("changes", False) is True
+
+    @Slot(bool)
+    def setChangesOpen(self, on):
+        setup.save(changes=bool(on))
         self.workModeChanged.emit()
 
     @Slot(str)

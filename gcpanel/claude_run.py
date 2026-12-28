@@ -96,6 +96,12 @@ def set_session(name, sid):
         json.dump(d, f, indent=1)
 
 
+def _first_line(cmd, limit=160):
+    """The command's first line for the chat; … when something was left out."""
+    lines = cmd.strip().splitlines() or [""]
+    return lines[0][:limit].rstrip() + (" …" if len(lines) > 1 or len(lines[0]) > limit else "")
+
+
 def tool_summary(name, inp):
     """A short line about a tool call, for the chat."""
     low = name.lower()
@@ -104,7 +110,7 @@ def tool_summary(name, inp):
                                                                    "edit_file"):
         return f"{name} {os.path.basename(path)}"
     if name == "Bash" or low in ("run_shell_command", "shell", "run_command"):
-        return "$ " + ((inp.get("command") or inp.get("CommandLine") or "").splitlines() or [""])[0][:160]
+        return "$ " + _first_line(inp.get("command") or inp.get("CommandLine") or "")
     if name in ("Grep", "Glob") or low in ("search_file_content", "glob"):
         return f"{name} {inp.get('pattern', '')}"
     return name
@@ -203,7 +209,7 @@ class _Codex:
                 run.last_text = it["text"]
                 run.text(it["text"])
             elif kind == "command_execution":
-                run.tool("$ " + (_strip_shell(it.get("command", "")).splitlines() or [""])[0][:160])
+                run.tool("$ " + _first_line(_strip_shell(it.get("command", ""))))
             elif kind == "file_change":
                 for ch in it.get("changes") or []:
                     run.tool(f"Edit {os.path.basename(ch.get('path', ''))}")

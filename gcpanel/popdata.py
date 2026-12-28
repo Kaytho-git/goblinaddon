@@ -77,6 +77,15 @@ def recent_html(text, accent):
     return _wrap(rows) if rows else "<span style='color:#8B98AD'>" + tr("No commits yet.") + "</span>"
 
 
+def hunks_html(lines, more=""):
+    """The hunks of one file (livechanges.files) as coloured text; more = the last line when it was cut."""
+    colors = {"+": ADD, "-": DEL, "@": HUNK}
+    rows = [_span(line, colors.get(line[:1], DIM)) for line in lines]
+    if more:
+        rows.append(_span(more, WARN))
+    return _wrap(rows) if rows else ""
+
+
 def _md_line(line, accent):
     """A line from the AI report (simple markdown) → span."""
     s = line.rstrip()

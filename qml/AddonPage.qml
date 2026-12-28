@@ -22,6 +22,9 @@ Item {
     readonly property bool canSideChat: coding && backend.aiConnected   // Code yourself with AI: the chat can be shown beside the editor
     readonly property bool sideChat: canSideChat && backend.sideChatOpen   // … and is expanded
     function showSideChat() { if (canSideChat && !backend.sideChatOpen) backend.setSideChatOpen(true); }
+    // Create with AI: what the AI changes, beside the chat (ChangesPanel). No room for both: the panel instead of the chat
+    readonly property bool changesOpen: !coding && tab === "chat" && backend.changesOpen
+    readonly property bool changesOnly: changesOpen && body.width < 700
     property bool viewing: false     // the Files tab shows a file (FileView) instead of the list
     readonly property bool unsaved: fileView.dirty   // something in the editor is not saved (Main asks on close)
     signal closeWindow()             // after Save/Throw away when the window was about to close
@@ -328,10 +331,14 @@ Item {
         Item {
             id: tabs
             anchors { top: banner.bottom; topMargin: banner.visible ? 12 : 16; left: parent.left; right: parent.right }
-            height: 40
-            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: "#161D29" }
+            // narrow window: the options to the right do not fit beside the tabs and get a line of their own
+            readonly property bool wrapped: options.visible && tabRow.width + 24 + options.width + besideBtn > width
+            readonly property real besideBtn: changesBtn.visible ? changesBtn.width + 4 : 0
+            height: wrapped ? 80 : 40
+            Rectangle { y: 39; width: parent.width; height: 1; color: "#161D29" }
             Row {
-                height: parent.height
+                id: tabRow
+                height: 40
                 spacing: 24
                 Repeater {
                     readonly property string dot: page.unsaved && fileView.name === page.name ? " ●" : ""
@@ -357,10 +364,20 @@ Item {
                     }
                 }
             }
+            Btn {   // Create with AI: the code changes beside the chat (always on the tabs' line)
+                id: changesBtn
+                visible: page.tab === "chat" && !page.coding
+                anchors.right: parent.right
+                y: Math.round((40 - height) / 2) - 1
+                text: page.changesOpen ? qsTr("Hide changes") + "  ›" : "‹  " + qsTr("Show changes")
+                onClicked: backend.setChangesOpen(!page.changesOpen)
+            }
             // the chat's options to the right of the tabs
             Row {
+                id: options
                 visible: (page.tab === "chat" && !page.coding) || (page.tab === "files" && page.sideChat)
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter; verticalCenterOffset: -1 }
+                anchors { right: parent.right; rightMargin: tabs.wrapped ? 0 : tabs.besideBtn }
+                y: (tabs.wrapped ? 44 : 0) + Math.round((40 - height) / 2) - 1
                 spacing: 4
                 AiPicker { id: aiPicker; overlay: page; anchors.verticalCenter: parent.verticalCenter }
                 Btn { text: qsTr("History"); onClicked: page.action("history") }
@@ -381,10 +398,11 @@ Item {
         // ── Chat: its own framed area (the user 18 Dec – set the chat apart from the rest), the input field at the bottom of the frame ──
         Rectangle {
             id: chatArea
-            visible: (page.tab === "chat" && !page.coding) || (page.tab === "files" && page.sideChat)
+            visible: (page.tab === "chat" && !page.coding && !page.changesOnly) || (page.tab === "files" && page.sideChat)
             // Code yourself with AI: a column to the right of the editor
-            anchors { top: tabs.bottom; topMargin: 14; right: parent.right; bottom: parent.bottom }
-            width: page.sideChat ? Math.max(280, Math.min(420, parent.width * 0.3)) : parent.width
+            anchors { top: tabs.bottom; topMargin: 14; right: parent.right; bottom: parent.bottom
+                      rightMargin: page.changesOpen && !page.changesOnly ? changesPanel.width + 12 : 0 }
+            width: page.sideChat ? Math.max(280, Math.min(420, parent.width * 0.3)) : parent.width - anchors.rightMargin
             radius: 4   // small: the input field's square corners must not stick out
             color: "#0C1017"
             border.width: 1
@@ -691,6 +709,18 @@ Item {
                     onClicked: backend.stop(page.name)
                 }
             }
+        }
+
+        // ── Create with AI: the changes beside the chat ──
+        ChangesPanel {
+            id: changesPanel
+            visible: page.changesOpen
+            anchors { top: tabs.bottom; topMargin: 14; right: parent.right; bottom: parent.bottom }
+            width: page.changesOnly ? parent.width : Math.round(parent.width * 0.45)
+            name: page.name
+            addon: page.addon
+            running: page.running
+            onOpenFile: (path) => page.openFile(path)
         }
 
         // ── Files (what the toc files load) and the read view for a file ──
