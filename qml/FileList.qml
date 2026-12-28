@@ -12,6 +12,7 @@
 import QtQuick
 import "Goblin" as G
 import "status.js" as S
+import "rows.js" as Rows
 
 Item {
     id: fl
@@ -31,6 +32,7 @@ Item {
     property var menuRow: null        // the row the right-click menu applies to
 
     readonly property var rows: build(info, showLibs, showOther)
+    onRowsChanged: Rows.sync(rowModel, rows, r => r.kind + ":" + (r.full || r.text || ""))
 
     // ── search all files ──
     property bool sCase: false
@@ -388,11 +390,12 @@ Item {
         visible: !fl.searching
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        model: fl.rows
+        model: ListModel { id: rowModel }
         G.FastWheel { flick: view }
         delegate: Item {
             id: row
-            required property var modelData
+            required property string d
+            readonly property var modelData: JSON.parse(d)
             required property int index
             readonly property var r: modelData
             readonly property bool toggles: r.kind === "section" && !!r.toggle

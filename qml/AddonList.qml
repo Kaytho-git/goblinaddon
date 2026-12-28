@@ -6,6 +6,7 @@ import QtQuick
 import QtQuick.Shapes
 import "Goblin" as G
 import "status.js" as S
+import "rows.js" as Rows
 
 Rectangle {
     id: menu
@@ -43,6 +44,8 @@ Rectangle {
             .filter(o => query === "" || o.title.toLowerCase().indexOf(query) >= 0 || o.folder.toLowerCase().indexOf(query) >= 0)
             .sort((x, y) => x.title.localeCompare(y.title));
     }
+
+    onRowsChanged: Rows.sync(rowModel, rows, r => r.kind + ":" + (r.kind === "group" ? r.title : r.kind === "other" ? r.o.folder : r.a.name))
 
     readonly property int tocLeft: addons.filter(a => a.tocMissing && a.tocMissing.length).length
     readonly property bool allRead: addons.every(a => a.loaded)
@@ -290,10 +293,11 @@ Rectangle {
         width: parent.width
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        model: menu.rows
+        model: ListModel { id: rowModel }
         G.FastWheel { flick: list }
         delegate: Loader {
-            required property var modelData
+            required property string d
+            readonly property var modelData: JSON.parse(d)
             width: list.width - (bar.needed ? 8 : 0)
             sourceComponent: modelData.kind === "group" ? groupRow : modelData.kind === "other" ? otherRow : addonRow
             property var row: modelData

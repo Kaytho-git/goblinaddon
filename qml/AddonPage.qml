@@ -7,6 +7,7 @@
 import QtQuick
 import "Goblin" as G
 import "status.js" as S
+import "rows.js" as Rows
 
 Item {
     id: page
@@ -398,7 +399,7 @@ Item {
                 clip: true
                 spacing: 10
                 boundsBehavior: Flickable.StopAtBounds
-                model: page.chat
+                model: ListModel { id: chatRows }
                 // Stays at the bottom while you are there, also when a line grows after it came (rich text is laid
                 // out late, the "working" line goes) – once was not enough and the last reply ended a bit up.
                 // Scrolled up yourself (wheel, drag, scrollbar): it stays, and "New reply ↓" shows instead.
@@ -407,7 +408,7 @@ Item {
                 property bool pinning: false
                 property real lastHeight: 0
                 property int lastCount: 0
-                function nearEnd() { return contentY + height >= originY + contentHeight + bottomMargin - 30; }
+                function nearEnd() { return count === 0 || contentY + height >= originY + contentHeight + bottomMargin - 30; }
                 function toEnd() {
                     pinning = true;
                     positionViewAtEnd();
@@ -431,7 +432,8 @@ Item {
                 Timer { id: settle; interval: 120; onTriggered: list.follow() }   // the last late layout
                 G.FastWheel { flick: list }
                 delegate: ChatLine {
-                    required property var modelData
+                    required property string d
+                    readonly property var modelData: JSON.parse(d)
                     width: list.width - list.rightMargin
                     kind: modelData[0]
                     body: modelData[1]
@@ -745,11 +747,12 @@ Item {
             anchors { top: tabs.bottom; topMargin: 6; left: parent.left; right: parent.right; bottom: parent.bottom }
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: page.addon && page.addon.recent ? page.addon.recent : []
+            model: ListModel { id: commitRows }
             G.FastWheel { flick: commitList }
             delegate: Item {
                 id: cr
-                required property var modelData
+                required property string d
+                readonly property var modelData: JSON.parse(d)
                 required property int index
                 readonly property string mark: page.unpushedSet.indexOf(modelData[0]) >= 0 ? "push"
                                               : page.addon && page.addon.release && page.sinceSet.indexOf(modelData[0]) >= 0 ? "release" : ""
@@ -934,6 +937,7 @@ Item {
         target: backend
         function onRecentReady(n, h) { if (n === page.name) { diffView.html = h; diffView.toTop(); } }
     }
+    onChatChanged: Rows.grow(chatRows, chat)
     onTabChanged: {
         if (coding && tab === "chat") {   // Code yourself has no chat tab of its own (with AI the chat is beside the editor)
             tab = "files";
@@ -943,6 +947,7 @@ Item {
         if (tab === "chat") field.field.forceActiveFocus();
     }
     onAddonChanged: {   // the state was reread: the files may have changed
+        Rows.sync(commitRows, addon && addon.recent ? addon.recent : [], c => c[0]);
         loadDiff();
         if (tab === "files") { fileList.load(true); if (viewing) fileView.reload(); }
     }
