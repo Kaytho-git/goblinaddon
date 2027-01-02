@@ -92,6 +92,18 @@ def test_command_runs(monkeypatch):
     assert "UnitHealth(unit: UnitToken) -> health: number" in p.stdout
 
 
+def test_stray_arguments_open_no_window():
+    """The AI dropped --api (`goblinaddon.py --search WORD`): an answer or the usage, never one more window."""
+    def run(*args):
+        return subprocess.run([*proc.api_argv()[:-1], *args], capture_output=True, timeout=20, **proc.kwargs())
+    p = run("--search", "secret")
+    assert p.returncode == 0 and "WoW API" in p.stdout, p.stderr
+    for args in (["UnitHealth"], ["--nope"]):
+        p = run(*args)
+        assert p.returncode == 2 and "--api NAME" in p.stdout, p.stderr
+    assert apilookup.stray_args(["-platform", "offscreen"]) is None   # Qt's own: the window starts
+
+
 def test_allowed_for_every_ai(monkeypatch):
     cmd = proc.api_command()
     a = claude_run._Claude().argv("q", None, False, [], [], "auto")

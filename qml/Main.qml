@@ -23,10 +23,20 @@ Window {
 
     // ── state ──
     readonly property var addons: JSON.parse(backend.addons)
-    onAddonsChanged: if (addons.length) addonPage.forget(addons.map(a => a.name))   // removed ones: their open files too
+    onAddonsChanged: {
+        if (addons.length) addonPage.forget(addons.map(a => a.name));   // removed ones: their open files too
+        if (addons.length && addons.every(a => a.loaded)) Qt.callLater(win.pin);
+    }
     readonly property var busy: JSON.parse(backend.busy)
     readonly property var chats: JSON.parse(backend.chats)
     readonly property var running: JSON.parse(backend.running)
+    property var wasRunning: []
+    onRunningChanged: {
+        const started = running.filter(n => wasRunning.indexOf(n) < 0);
+        wasRunning = running;
+        if (started.length) win.pin();
+        started.forEach(n => addonPage.aiStarted(n));
+    }
     readonly property var icons: JSON.parse(backend.icons)
     // "addon:<name>"; everything else (e.g. "overview" from the test shot) = the first that needs something, otherwise the first
     property string page: ""
@@ -34,6 +44,8 @@ Window {
         const n = page.startsWith("addon:") ? page.slice(6) : "";
         return addons.find(a => a.name === n) || addons.find(a => S.needs(a, backend.interface)) || addons[0] || null;
     }
+    // The one shown stays: without this, the suggested addon was swapped for the next one as soon as it needed nothing (after Push)
+    function pin() { if (win.current && win.page !== "addon:" + win.current.name) win.page = "addon:" + win.current.name; }
     property bool closeOk: false     // unsaved in the editor: the question is answered, the window may close
     onClosing: (close) => {
         if (addonPage.unsaved && !win.closeOk) {
@@ -61,6 +73,7 @@ Window {
     }
     // The popups: push | release | recent | history | newaddon | patch | settings (files/commits/recent = tabs)
     function action(what) {
+        win.pin();   // what is pressed concerns the addon shown, also while the rest are still being read
         const n = win.current ? win.current.name : "";
         if (what === "push" || what === "pull" || what === "release" || what === "dropunreleased" || what === "curseforge" || what === "zip")
             planPop.show(what, n);

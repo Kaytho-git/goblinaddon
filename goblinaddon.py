@@ -14,6 +14,9 @@ if __name__ == "__main__" and sys.argv[1:2] == ["--luacheck"]:   # prebuilt prog
 if __name__ == "__main__" and sys.argv[1:2] == ["--api"]:   # WoW's API for the AI in the chat (proc.api_argv)
     from gcpanel import apilookup   # before Qt: a short answer, quickly
     apilookup.main(sys.argv[2:])
+if __name__ == "__main__" and len(sys.argv) > 1:   # anything else unknown must not open one more window
+    from gcpanel import apilookup
+    apilookup.stray_args(sys.argv[1:])
 
 from gcpanel import proc  # noqa: E402
 

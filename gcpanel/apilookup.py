@@ -150,6 +150,20 @@ def lookup(args):
     return "\n".join([head, *[p for p in parts if p]])
 
 
+def stray_args(args):
+    """The program started with arguments but without --api: the AI sometimes drops it (`goblinaddon.py --search WORD`), and
+    every such call opened one more window. --search is answered, other words get the usage. Options with one dash
+    (Qt's own, macOS' -psn_…) return: the window starts as usual."""
+    import sys  # noqa: PLC0415
+    if args[0] == "--search":
+        main(args)
+    if args[0].startswith("-") and not args[0].startswith("--") and args[0] != "-h":
+        return
+    print("GoblinAddon: start it without arguments for the window.\n"
+          "WoW API lookup: --api NAME [NAME ...] | --api --search WORD")
+    sys.exit(0 if args[0] in ("-h", "--help") else 2)
+
+
 def main(args):
     import sys  # noqa: PLC0415
     try:

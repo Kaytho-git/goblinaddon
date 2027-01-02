@@ -23,7 +23,19 @@ Item {
     readonly property bool sideChat: canSideChat && backend.sideChatOpen   // … and is expanded
     function showSideChat() { if (canSideChat && !backend.sideChatOpen) backend.setSideChatOpen(true); }
     // Create with AI: what the AI changes, beside the chat (ChangesPanel). No room for both: the panel instead of the chat
-    readonly property bool changesOpen: !coding && tab === "chat" && backend.changesOpen
+    // Hidden until the AI starts working in the addon (Main calls aiStarted) or the button is pressed. Opened by the AI run it goes
+    // away by itself when nothing is left to show (only a question, or pushed). Per addon, not saved.
+    property var changesShown: ({})   // addon → "auto" (opened by a run) | "user" (the button)
+    readonly property bool changesOpen: !coding && tab === "chat" && !!changesShown[name]
+    function showChanges(n, how) { const m = Object.assign({}, changesShown); m[n] = how; changesShown = m; }   // how "" = hide
+    function aiStarted(n) { if (!changesShown[n]) showChanges(n, "auto"); }
+    Timer {   // a moment after the last reading, so that what the AI wrote last is counted
+        id: changesCalm
+        interval: 1500
+        onTriggered: if (page.changesShown[page.name] === "auto" && !page.running && changesPanel.last !== ""
+                         && !changesPanel.error && changesPanel.files === 0) page.showChanges(page.name, "")
+    }
+    onRunningChanged: changesCalm.restart()
     readonly property bool changesOnly: changesOpen && body.width < 700
     property bool viewing: false     // the Files tab shows a file (FileView) instead of the list
     readonly property bool unsaved: Object.keys(fileView.unsaved).length > 0   // something in the editor is not saved (Main asks on close)
@@ -370,7 +382,7 @@ Item {
                 anchors.right: parent.right
                 y: Math.round((40 - height) / 2) - 1
                 text: page.changesOpen ? qsTr("Hide changes") + "  ›" : "‹  " + qsTr("Show changes")
-                onClicked: backend.setChangesOpen(!page.changesOpen)
+                onClicked: page.showChanges(page.name, page.changesOpen ? "" : "user")
             }
             // the chat's options to the right of the tabs
             Row {
@@ -720,6 +732,7 @@ Item {
             name: page.name
             addon: page.addon
             running: page.running
+            onLastChanged: changesCalm.restart()
             onOpenFile: (path) => page.openFile(path)
         }
 

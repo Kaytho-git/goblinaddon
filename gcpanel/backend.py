@@ -1740,16 +1740,6 @@ class Backend(QObject):
         setup.save(sidechat=bool(on))
         self.workModeChanged.emit()
 
-    @Property(bool, notify=workModeChanged)
-    def changesOpen(self):
-        """Create with AI: the Changes panel beside the chat expanded (setup.json "changes", default no)."""
-        return (setup.load() or {}).get("changes", False) is True
-
-    @Slot(bool)
-    def setChangesOpen(self, on):
-        setup.save(changes=bool(on))
-        self.workModeChanged.emit()
-
     @Slot(str)
     def setWorkMode(self, mode):
         setup.save(mode="code" if mode == "code" else "ai")

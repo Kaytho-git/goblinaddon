@@ -53,7 +53,7 @@ def panel_note():
             "(e.g. docs/notes.md): search it with grep for the heading you need and read only that section. "
             f"WoW API: before using a WoW function, event, frame type or method you are not sure of, look it up "
             f"locally instead of searching the web: `{proc.api_command()} NAME [NAME ...]` (exact names, e.g. "
-            "C_Container.GetContainerItemInfo BAG_UPDATE Button Frame:SetPoint), or with --search WORD. It answers "
+            f"C_Container.GetContainerItemInfo BAG_UPDATE Button Frame:SetPoint), or `{proc.api_command()} --search WORD`. It answers "
             "from the game's current API (signature, payload, old name -> new). "
             "Debug log: if the user has GoblinAddon's helper addon, GoblinAddon_Log(...) works like print but is saved "
             "and shown in the app after /reload, on the addon that wrote it. Guard every call, the helper is optional: "
